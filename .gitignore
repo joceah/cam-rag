@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
+/data/*
+!/data/stats.json
+/models/
+/results/
+/docs/develop_history.md
+/docs/temp/

@@ -1,0 +1,80 @@
+[
+  {
+    "id": "condambigqa:2k:train:90",
+    "dataset": "condambigqa",
+    "method": "condition_first",
+    "raw_response": "{\n  \"conditions\": [\n    {\n      \"condition\": \"The song 'Don't Cha' by The Pussycat Dolls contains lyrics that taunt a man about his girlfriend's appearance and sexual permissiveness.\",\n      \"answer\": \"The song's lyrics, as mentioned in Fragment 1, are about 'taunting a hapless man with the lyrics, \"Don't cha wish your girlfriend was hot like me / Don't cha wish your girlfriend was a freak like me\"'. This suggests that the song is about a woman's worth being tied to her physical appearance and sexual behavior.\",\n      \"citations\": [\"Fragment 1\"]\n    },\n    {\n      \"condition\": \"There are multiple songs with lyrics that compare or contrast women in relationships.\",\n      \"answer\": \"Fragment 2 mentions the song 'More Like Her', which is about a woman who realizes she 'should've been more like her' to keep her lover. Fragment 3 mentions 'Girlfriend' by Avril Lavigne, which is about a woman who has a crush on someone who is in a relationship. These songs suggest that women in relationships are often compared or contrasted with one another.\",\n      \"citations\": [\"Fragment 2\", \"Fragment 3\"]\n    },\n    {\n      \"condition\": \"The question 'Who sings \"Don't you wish your girlfriend was hot like me?\"' is likely related to the song 'Don't Cha' by The Pussycat Dolls.\",\n      \"answer\": \"The lyrics mentioned in Fragment 1 match the question, and the song 'Don't Cha' is a well-known hit by The Pussycat Dolls. This suggests that the song is the most likely answer to the question.\",\n      \"citations\": [\"Fragment 1\"]\n    }\n  ]\n}",
+    "finish_reason": "stop",
+    "evidence_ids": [
+      "F1",
+      "F13",
+      "F4",
+      "F2",
+      "F8"
+    ]
+  },
+  {
+    "id": "condambigqa:2k:train:829",
+    "dataset": "condambigqa",
+    "method": "condition_first",
+    "raw_response": "{\n  \"conditions\": [\n    {\n      \"condition\": \"England has reached the semi-finals of the World Cup on two other occasions besides 1990 and 2018.\",\n      \"answer\": \"According to Fragment 1, England reached the semi-finals of the World Cup in 1990 and 2018. Additionally, Fragment 3 states that they have reached the semi-finals on two other occasions, which are 1990 and 2018. However, Fragment 4 also mentions that they reached the semi-finals on two other occasions, in 1990 and 2018. This suggests that the two other occasions are indeed 1990 and 2018, but since 1990 is already mentioned, the other occasion is likely 2018, which is also mentioned. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World Cup in 1990 and 2018, and also in 1990 and 2018, and also in 1990 and 2018. However, Fragment 1 also mentions that they reached the semi-finals of the World",
+    "finish_reason": "length",
+    "evidence_ids": [
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5"
+    ]
+  },
+  {
+    "id": "conditionalqa:v1_0:dev:16",
+    "dataset": "conditionalqa",
+    "method": "condition_first",
+    "raw_response": "{\n  \"conditions\": [\n    {\n      \"condition\": \"You live in council or social housing.\",\n      \"answer\": \"yes\",\n      \"citations\": [\"Fragment 1\"],\n      \"condition_citations\": []\n    },\n    {\n      \"condition\": \"You have a spare bedroom.\",\n      \"answer\": \"yes\",\n      \"citations\": [\"Fragment 1\"],\n      \"condition_citations\": [\"Fragment 2\"]\n    },\n    {\n      \"condition\": \"You have one spare bedroom.\",\n      \"answer\": \"yes\",\n      \"citations\": [\"Fragment 1\"],\n      \"condition_citations\": [\"Fragment 3\"]\n    },\n    {\n      \"condition\": \"You have one spare bedroom and the reduction is 14% of the ‘eligible rent’.\",\n      \"answer\": \"yes\",\n      \"citations\": [\"Fragment 1\"],\n      \"condition_citations\": [\"Fragment 5\"]\n    }\n  ]\n}\n\n{\n  \"answer\": \"14% of the ‘eligible rent’\",\n  \"citations\": [\"Fragment 5\"],\n  \"condition_citations\": [\"Fragment 1\", \"Fragment 2\", \"Fragment 3\", \"Fragment 5\"]\n}",
+    "finish_reason": "stop",
+    "evidence_ids": [
+      "P55",
+      "P68",
+      "P65",
+      "P54",
+      "P56"
+    ]
+  },
+  {
+    "id": "conditionalqa:v1_0:dev:89",
+    "dataset": "conditionalqa",
+    "method": "flat",
+    "raw_response": "[]",
+    "finish_reason": "stop",
+    "evidence_ids": [
+      "P2",
+      "P63",
+      "P59",
+      "P28",
+      "P62"
+    ]
+  },
+  {
+    "id": "faitheval:inconsistent:test:18",
+    "dataset": "faitheval",
+    "method": "condition_first",
+    "raw_response": "To determine the correct answer, let's analyze the conditions and their supported answers:\n\n1. The Cast Courts display plaster casts of sculptures, friezes, and tombs. (Supported by Fragment 1)\n2. The Cast Courts display plaster casts of prehistoric animals, Egyptian artifacts, and musical instruments. (Supported by Fragment 2)\n3. Fragment 1 and Fragment 2 provide conflicting information about the types of objects displayed in the Cast Courts.\n\nBased on the conditions and their supported answers, we can conclude that there is a conflict between the two fragments.\n\nApplicable conditions:\n- {\"condition\":\"The Cast Courts display plaster casts of sculptures, friezes, and tombs.\",\"answer\":\"conflict\",\"citations\":[\"Fragment 1\"]}\n- {\"condition\":\"The Cast Courts display plaster casts of prehistoric animals, Egyptian artifacts, and musical instruments.\",\"answer\":\"conflict\",\"citations\":[\"Fragment 2\"]}\n\nFinal answer:\n{\n  \"conditions\": [\n    {\"condition\": \"The Cast Courts display plaster casts of sculptures, friezes, and tombs.\", \"answer\": \"conflict\", \"citations\": [\"Fragment 1\"]},\n    {\"condition\": \"The Cast Courts display plaster casts of prehistoric animals, Egyptian artifacts, and musical instruments.\", \"answer\": \"conflict\", \"citations\": [\"Fragment 2\"]}\n  ],\n  \"answer\": \"conflict\"\n}",
+    "finish_reason": "stop",
+    "evidence_ids": [
+      "F1",
+      "F2"
+    ]
+  },
+  {
+    "id": "faitheval:inconsistent:test:1405",
+    "dataset": "faitheval",
+    "method": "flat",
+    "raw_response": "{\n  \"answer\": 248.48\n}",
+    "finish_reason": "stop",
+    "evidence_ids": [
+      "F2",
+      "F1"
+    ]
+  }
+]

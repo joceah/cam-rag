@@ -1,0 +1,12 @@
+numpy>=1.26,<3
+scipy>=1.10,<2
+requests>=2.31,<3
+pyarrow>=15,<24
+sentence-transformers>=3,<6
+torch>=2.6
+transformers>=4.45,<5
+sentencepiece>=0.2,<0.3
+jsonschema>=4.20,<5
+# Optional CUDA encoding: torch==2.10.0 and torchvision==0.25.0 from the official cu128 index (README).
+# Used only by the explicit CondAmbigQA G-Eval command.
+deepeval==4.3.6

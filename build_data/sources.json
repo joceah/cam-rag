@@ -1,0 +1,30 @@
+{
+  "condambigqa": {
+    "repository": "https://huggingface.co/datasets/Apocalypse-AGI-DAO/CondAmbigQA-2K",
+    "revision": "ed30cce11371847cf0d0da355278d1d22253fdef",
+    "base_url": "https://huggingface.co/datasets/Apocalypse-AGI-DAO/CondAmbigQA-2K/resolve/{revision}/",
+    "files": ["CondAmbigQA.json", "README.md"]
+  },
+  "conditionalqa": {
+    "repository": "https://github.com/haitian-sun/ConditionalQA",
+    "revision": "77bd295952daf415548b3244db10880d3d55cfe0",
+    "base_url": "https://raw.githubusercontent.com/haitian-sun/ConditionalQA/{revision}/",
+    "files": ["v1_0/train.json", "v1_0/dev.json", "v1_0/test_no_answer.json", "v1_0/documents.json", "README.md", "LISCENSE", "evaluate.py"]
+  },
+  "situatedqa": {
+    "repository": "https://github.com/mikejqzhang/SituatedQA",
+    "revision": "1ef854512fe0f692ca55f92ff2feedf3d7612eda",
+    "base_url": "https://raw.githubusercontent.com/mikejqzhang/SituatedQA/{revision}/",
+    "files": ["data/qa_data/geo.train.jsonl", "data/qa_data/geo.dev.jsonl", "data/qa_data/geo.test.jsonl", "data/qa_data/temp.train.jsonl", "data/qa_data/temp.dev.jsonl", "data/qa_data/temp.test.jsonl", "README.md", "eval/geo_eval.py", "eval/temp_eval.py"]
+  },
+  "faitheval": {
+    "subsets": {
+      "inconsistent": {"revision": "e29508db3955db2c82a80a1f3c3aadc11f93fc3f"},
+      "counterfactual": {"revision": "e655f7c8750aabe431eeeda63fa5c019a2567b18"},
+      "unanswerable": {"revision": "4a14e0e9860e270a8c9ff57c511821f4f50dce57"}
+    },
+    "repository": "https://github.com/SalesforceAIResearch/FaithEval",
+    "base_url": "https://huggingface.co/datasets/Salesforce/FaithEval-{subset}-v1.0/resolve/{revision}/",
+    "files": ["data/test-00000-of-00001.parquet", "README.md"]
+  }
+}

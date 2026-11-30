@@ -1,0 +1,132 @@
+{
+  "condambigqa/train.jsonl": {
+    "records": 2000,
+    "withheld": 0,
+    "missing_evidence": 0,
+    "empty_context": 0,
+    "evidence_blocks": 40000,
+    "reference_branches": 3822,
+    "unresolved_citations": 0,
+    "unanswerable": 0
+  },
+  "conditionalqa/dev.jsonl": {
+    "records": 285,
+    "withheld": 0,
+    "missing_evidence": 0,
+    "empty_context": 0,
+    "evidence_blocks": 30826,
+    "reference_branches": 377,
+    "unresolved_citations": 0,
+    "unanswerable": 14
+  },
+  "conditionalqa/test.jsonl": {
+    "records": 804,
+    "withheld": 804,
+    "missing_evidence": 0,
+    "empty_context": 0,
+    "evidence_blocks": 94285,
+    "reference_branches": 0,
+    "unresolved_citations": 0,
+    "unanswerable": 0
+  },
+  "conditionalqa/train.jsonl": {
+    "records": 2338,
+    "withheld": 0,
+    "missing_evidence": 0,
+    "empty_context": 0,
+    "evidence_blocks": 243508,
+    "reference_branches": 3164,
+    "unresolved_citations": 0,
+    "unanswerable": 91
+  },
+  "faitheval/counterfactual/test.jsonl": {
+    "records": 1000,
+    "withheld": 0,
+    "missing_evidence": 0,
+    "empty_context": 0,
+    "evidence_blocks": 1000,
+    "reference_branches": 1000,
+    "unresolved_citations": 0,
+    "unanswerable": 0
+  },
+  "faitheval/inconsistent/test.jsonl": {
+    "records": 1500,
+    "withheld": 0,
+    "missing_evidence": 0,
+    "empty_context": 0,
+    "evidence_blocks": 3000,
+    "reference_branches": 1500,
+    "unresolved_citations": 0,
+    "unanswerable": 0
+  },
+  "faitheval/unanswerable/test.jsonl": {
+    "records": 2492,
+    "withheld": 0,
+    "missing_evidence": 0,
+    "empty_context": 1,
+    "evidence_blocks": 2491,
+    "reference_branches": 2492,
+    "unresolved_citations": 0,
+    "unanswerable": 2492
+  },
+  "situatedqa/geo/dev.jsonl": {
+    "records": 1398,
+    "withheld": 0,
+    "missing_evidence": 1398,
+    "empty_context": 0,
+    "evidence_blocks": 0,
+    "reference_branches": 1398,
+    "unresolved_citations": 0,
+    "unanswerable": 0
+  },
+  "situatedqa/geo/test.jsonl": {
+    "records": 506,
+    "withheld": 0,
+    "missing_evidence": 506,
+    "empty_context": 0,
+    "evidence_blocks": 0,
+    "reference_branches": 506,
+    "unresolved_citations": 0,
+    "unanswerable": 0
+  },
+  "situatedqa/geo/train.jsonl": {
+    "records": 3548,
+    "withheld": 0,
+    "missing_evidence": 3548,
+    "empty_context": 0,
+    "evidence_blocks": 0,
+    "reference_branches": 3548,
+    "unresolved_citations": 0,
+    "unanswerable": 0
+  },
+  "situatedqa/temp/dev.jsonl": {
+    "records": 3423,
+    "withheld": 0,
+    "missing_evidence": 3423,
+    "empty_context": 0,
+    "evidence_blocks": 0,
+    "reference_branches": 3423,
+    "unresolved_citations": 0,
+    "unanswerable": 0
+  },
+  "situatedqa/temp/test.jsonl": {
+    "records": 2795,
+    "withheld": 0,
+    "missing_evidence": 2795,
+    "empty_context": 0,
+    "evidence_blocks": 0,
+    "reference_branches": 2795,
+    "unresolved_citations": 0,
+    "unanswerable": 0
+  },
+  "situatedqa/temp/train.jsonl": {
+    "records": 6009,
+    "withheld": 0,
+    "missing_evidence": 6009,
+    "empty_context": 0,
+    "evidence_blocks": 0,
+    "reference_branches": 6009,
+    "unresolved_citations": 0,
+    "unanswerable": 0
+  }
+}
