@@ -168,6 +168,7 @@ def main():
     if cam_settings is not None:
         config["cam_settings"] = asdict(cam_settings)
         config["cam_method_version"] = "v2"
+        config["cam_cluster_pair_policy"] = "descending-cluster-total-weight-sum-stable-v1"
         config["cam_response_parser"] = "whole-value-or-unambiguous-final-object-v1"
         config["cam_prompt_version"] = "single-call-support-spans-strict-unsplit-cf-v2"
         config["cam_abduction_prompt_version"] = "cluster-representative-ordinary-json-grounded-v2"

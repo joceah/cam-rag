@@ -132,6 +132,28 @@ class CamPipelineTests(unittest.TestCase):
         self.assertIn("verbatim", result["prediction"]["parse_error"])
         self.assertEqual(len(client.calls), 1)
 
+    def test_cluster_pairs_rank_total_mass_before_six_pair_cutoff(self):
+        # Native passages with scripted numeric answers create five clusters;
+        # the last two each have two members, so representative mass is misleading.
+        docs = [{**d, "source_reliability": prior} for d, prior in zip(
+            self.example["evidence"][:7], (.1, .2, 1., 1., 1., 1., 1.))]
+        extraction = {d["id"]: [{"answer": answer, "statement": d["text"][:100],
+                                 "quote": d["text"][:100]}]
+                      for d, answer in zip(docs, ("1", "2", "3", "4", "4", "5", "5"))}
+        rejected = {"is_conflict": False, "relation": "Noise", "condition_a": "", "condition_b": "",
+                    "quote_a": "", "quote_b": "", "date_a": "", "date_b": "",
+                    "reason": "Scripted ordering check only."}
+        client = ScriptedClient([extraction, *[dict(rejected) for _ in range(6)], {"conditions": []}])
+        result = CamPipeline(OfflineRetriever(docs), client, CamConfig(claim_batch_size=7), 5, 20).run(self.example)
+        trace = result["cam_trace"]
+        self.assertEqual(trace["status"], "complete")
+        self.assertEqual(trace["conflict_pairs_total"], 10)
+        self.assertEqual([c["stage"] for c in trace["calls"] if c["stage"].startswith("abduction:")],
+                         ["abduction:" + pair for pair in
+                          ("Y4,Y5", "Y3,Y4", "Y3,Y5", "Y2,Y4", "Y2,Y5", "Y1,Y4")])
+        self.assertGreater(trace["answer_clusters"][3]["weight"], trace["answer_clusters"][2]["weight"])
+        self.assertLess(trace["reliability"]["C4"], trace["reliability"]["C3"])
+
 
 if __name__ == "__main__":
     unittest.main()

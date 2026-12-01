@@ -85,6 +85,9 @@ class CamPipeline:
                  "answer": claims[representatives[y]]["answer"], "weight": float(weights[indices].sum())}
                 for y, indices in enumerate(clusters)]
             conflicts = list(combinations(range(len(clusters)), 2))
+            cluster_weights = [cluster["weight"] for cluster in trace["answer_clusters"]]
+            # Sort cluster totals, not representative-claim weights; preserve pair order on ties.
+            conflicts.sort(key=lambda pair: -(cluster_weights[pair[0]] + cluster_weights[pair[1]]))
             trace.update(conflict_pairs_total=len(conflicts),
                          discovery="complete-link-answer-clusters-with-numeric-polarity-guards-v2",
                          reliability={c["id"]: float(w) for c, w in zip(claims, weights)},

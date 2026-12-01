@@ -57,7 +57,7 @@ ConditionalQA 按原网页 HTML 元素构成证据块，附带上级标题，保
 | `retrieval.py` | 复用 BGE 稠密 Top-M 候选池，默认 M=20；答案、支撑片段和条件使用不带检索 query 前缀的归一化向量 |
 | `method/claims.py` | 批量抽取 `{id, source_id, answer, statement, quote}`，保留原段落；`source_id/answer/quote` 对应文档中的 `passage_id/answer_text/support_span`；引文必须为原文子串，同段多条件可形成多个 Claim |
 | `method/conflicts.py` | 按答案归一化或余弦相似度聚类；使用 complete-link，避免相似链串联合并；对每个答案簇的总权重做 log 平滑 |
-| `method/abduction.py` | 每对答案簇仅取最高权重 Claim 作代表，按簇首次出现顺序枚举，最多 6 对；普通 JSON 生成、短静态 Schema 事后验证和原文子串校验；不向服务发送溯因 Schema |
+| `method/abduction.py` | 每对答案簇仅取最高权重 Claim 作代表，按两簇总权重之和降序排序后最多取 6 对，同分时保持原始枚举顺序；普通 JSON 生成、短静态 Schema 事后验证和原文子串校验；不向服务发送溯因 Schema |
 | `method/splitting.py` | 基于答案簇分布计算 Shannon 数据比特数；按锚点和支撑片段到条件的相似度软分配，严格正 MDL 增益才分裂 |
 | `method/generation.py` | 无分裂恢复原始 Dense Top-K / CF Prompt；有分裂时按显式 scenario/date/location 路由到一叶，欠指定问题保留全部叶，始终只调用一次最终生成 |
 | `method/pipeline.py` | 串接上述阶段，保存簇、仲裁、每个候选分裂的比特项、原始阶段响应和成本；本地模型编码共用锁 |
@@ -78,6 +78,8 @@ DeltaL = L_data(parent) - L_data(left) - L_data(right) - lambda * L_model
 `tokens` 采用固定的 Unicode 单词/标点切分，作为文档公式中的可复现计数约定。总权重守恒时，数据压缩项等于加权互信息、非负（允许浮点误差）；选择净增益最大的候选，且仅在 `DeltaL > 0` 时分裂。树保存 `parent_data_bits/left_data_bits/right_data_bits/data_gain_bits/model_bits/penalty_bits/gain`，不再使用平均矛盾率冒充熵。
 
 **严格退化的边界：** 判断完整树的叶节点，而不是路由后叶数；未分裂时无论是否有显式场景，都恢复仲裁前的 Dense Top-K、原始 CF Prompt、普通 JSON 解析及相同的最终生成预算。由此，无分裂样本不应用前端过滤；FaithEval-Inconsistent 的冲突信号沿用 CF 的 `conflict` 指令。该协议保证相同输入和调用方式，不保证两次模型输出、分数相同或 CAM 效果必然优于基线。簇代表、引文子串校验、log 平滑和正 MDL 增益也不构成语义正确或抗噪性能证明。
+
+后续实验观察项（尚未运行）：Exp 2 单答案含噪样本若已被 Noise 仲裁过滤，未分裂退化仍可能把对应原段落恢复进 Top-K，应核对 `excluded` 与最终 `evidence_ids` 的重合。50 题开发集需统计 `model_output_error`，单列 `Claim quote is not a verbatim source span` 的整题失败率；若该错误偏多，再评估逐条拒收非法 Claim、保留同批合法 Claim 的策略。当前保留严格引文校验与整题失败行为。
 
 ## 配置与后续运行入口
 
