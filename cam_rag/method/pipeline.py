@@ -36,7 +36,7 @@ class CamPipeline:
             documents, _ = self.retriever.candidate_pool(example["query"], example["evidence"], self.pool_size)
             retrieval_ms = 1000 * (time.perf_counter() - retrieval_start)
         trace = {"method_version": "v2", "candidate_ids": [d["id"] for d in documents],
-                 "calls": [], "branches": []}
+                 "calls": [], "branches": [], "rejected_claims": []}
         selected = []
 
         def request_key(stage, prompt, budget, schema, validation_schema):
@@ -73,7 +73,9 @@ class CamPipeline:
                 batch = documents[start:start + self.config.claim_batch_size]
                 data, _ = request(f"answer_extraction:{start}", claim_prompt(example["query"], batch),
                                   self.config.claim_max_tokens, claim_schema(batch, self.config.claim_max_answers))
-                claims.extend(materialize_claims(data, batch, len(claims)))
+                accepted, rejected = materialize_claims(data, batch, len(claims))
+                claims.extend(accepted)
+                trace["rejected_claims"].extend(rejected)
             trace["claims"] = claims
             answer_vectors = self.encode_texts([c["answer"] for c in claims]) if len(claims) > 1 else None
             clusters, labels = cluster_claims(claims, answer_vectors, self.config.cluster_sim_threshold)
@@ -96,10 +98,11 @@ class CamPipeline:
             trace["attributions"] = attributions
             for a, b in conflicts[:self.config.max_cluster_pairs]:
                 pair = (representatives[a], representatives[b])
-                data, _ = request(f"abduction:Y{a+1},Y{b+1}",
-                                  abduction_prompt(example["query"], claims[pair[0]], claims[pair[1]]),
-                                  self.config.abduction_max_tokens, validation_schema=ABDUCTION_SCHEMA)
+                data = None
                 try:
+                    data, _ = request(f"abduction:Y{a+1},Y{b+1}",
+                                      abduction_prompt(example["query"], claims[pair[0]], claims[pair[1]]),
+                                      self.config.abduction_max_tokens, validation_schema=ABDUCTION_SCHEMA)
                     attribution = validate_attribution(data, pair, claims)
                 except StageOutputError as error:
                     trace["rejected_attributions"].append({"pair": list(pair), "proposal": data, "reason": str(error)})

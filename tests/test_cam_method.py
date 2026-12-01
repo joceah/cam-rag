@@ -62,9 +62,10 @@ class CamMethodTests(unittest.TestCase):
         doc = next(d for d in example["evidence"] if d["id"] == "F2")
         quote = "Matches last only four minutes for a casual and three minutes for a ranked."
         self.assertIn(quote, doc["text"])
-        claims = materialize_claims({"F2": [
+        claims, rejected = materialize_claims({"F2": [
             {"answer": "four minutes", "statement": "A casual match lasts four minutes.", "quote": quote},
             {"answer": "three minutes", "statement": "A ranked match lasts three minutes.", "quote": quote}]}, [doc], 0)
+        self.assertEqual(rejected, [])
         # Deliberately identical vectors: distinct quantities must remain distinct.
         clusters, labels = cluster_claims(claims, np.ones((2, 1)), .85)
         self.assertEqual(clusters, [[0], [1]])

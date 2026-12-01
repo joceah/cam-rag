@@ -123,14 +123,43 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual(result["evidence_ids"], [d["id"] for d in docs])
         self.assertEqual(client.calls[-1]["prompt"], build_prompt(example, retriever.documents, "condition_first"))
 
-    def test_unquoted_claim_is_a_visible_stage_failure(self):
+    def test_unquoted_claim_is_rejected_without_losing_valid_peer(self):
         extraction = self.extraction()
         extraction["F2"][0]["quote"] = "THIS SENTENCE IS ABSENT FROM THE SOURCE"
-        client = ScriptedClient([extraction])
+        client = ScriptedClient([extraction, {"conditions": []}])
         result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 1, 20).run(self.example)
-        self.assertEqual(result["cam_trace"]["status"], "model_output_error")
-        self.assertIn("verbatim", result["prediction"]["parse_error"])
-        self.assertEqual(len(client.calls), 1)
+        trace = result["cam_trace"]
+        self.assertEqual(trace["status"], "complete")
+        self.assertIsNone(result["prediction"]["parse_error"])
+        self.assertEqual([c["answer"] for c in trace["claims"]], ["three minutes"])
+        self.assertEqual(len(trace["rejected_claims"]), 1)
+        self.assertEqual(trace["rejected_claims"][0]["source_id"], "F2")
+        self.assertIn("verbatim", trace["rejected_claims"][0]["reason"])
+        self.assertEqual(len(client.calls), 2)
+
+    def test_claim_whitespace_is_normalized_before_grounding(self):
+        extraction = self.extraction()
+        extraction["F2"] = extraction["F2"][:1]
+        extraction["F2"][0]["quote"] = QUOTE.replace(" ", " \n\t ")
+        doc = {**self.doc, "text": self.doc["text"].replace(" ", "\t ")}
+        client = ScriptedClient([extraction, {"conditions": []}])
+        result = CamPipeline(OfflineRetriever([doc]), client, CamConfig(), 1, 20).run(self.example)
+        self.assertEqual(result["cam_trace"]["status"], "complete")
+        self.assertEqual(result["cam_trace"]["rejected_claims"], [])
+        self.assertEqual(result["cam_trace"]["claims"][0]["quote"], QUOTE)
+
+    def test_bad_abduction_request_output_does_not_abort_generation(self):
+        long_quote = {**self.attribution(), "quote_a": QUOTE * 5}
+        for invalid in (long_quote, "not an attribution object"):
+            with self.subTest(invalid_type=type(invalid).__name__):
+                client = ScriptedClient([self.extraction(), invalid, {"conditions": []}])
+                result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 1, 20).run(self.example)
+                trace = result["cam_trace"]
+                self.assertEqual(trace["status"], "complete")
+                self.assertEqual(len(trace["rejected_attributions"]), 1)
+                self.assertIn("invalid structured output", trace["rejected_attributions"][0]["reason"])
+                self.assertIsNone(trace["rejected_attributions"][0]["proposal"])
+                self.assertEqual(trace["calls"][-1]["stage"], "tree_generation")
 
     def test_cluster_pairs_rank_total_mass_before_six_pair_cutoff(self):
         # Native passages with scripted numeric answers create five clusters;

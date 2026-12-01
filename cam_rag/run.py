@@ -156,7 +156,7 @@ def main():
         if prior.get("cam_method_version") != "v2":
             parser.error("--cam-replay requires a V2 run; v1 results cannot be resumed or replayed as V2")
         with (args.cam_replay / "predictions.jsonl").open(encoding="utf-8") as source:
-            replay = {r["id"]: r["cam_trace"] for r in map(json.loads, source)}
+            replay = {r["id"]: r["cam_trace"] for r in map(json.loads, source) if r["method"] == "cam_rag"}
     cam_pipeline = None
     if cam_settings is not None:
         from cam_rag.method.pipeline import CamPipeline
@@ -169,6 +169,8 @@ def main():
         config["cam_settings"] = asdict(cam_settings)
         config["cam_method_version"] = "v2"
         config["cam_cluster_pair_policy"] = "descending-cluster-total-weight-sum-stable-v1"
+        config["cam_claim_validation_policy"] = "whitespace-normalized-per-claim-rejection-v1"
+        config["cam_abduction_error_policy"] = "per-proposal-stage-output-error-rejection-v1"
         config["cam_response_parser"] = "whole-value-or-unambiguous-final-object-v1"
         config["cam_prompt_version"] = "single-call-support-spans-strict-unsplit-cf-v2"
         config["cam_abduction_prompt_version"] = "cluster-representative-ordinary-json-grounded-v2"

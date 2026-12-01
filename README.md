@@ -2,9 +2,19 @@
 
 面向多条件、高噪声知识库的推理时条件化知识组织层。当前代码在现有 Python 模块内完成 V2 核心改造：声明抽取 → 答案等价聚类与对数平滑 → 簇代表对比溯因 → 两段式香农熵 MDL 建树 → 单次生成。
 
-**当前状态（2026-12-01）：V2 核心代码已实现，尚未运行任何 V2 实验，参数未调优、未冻结。** 本轮仅做离线代码验证。开发集选参、新增 Chain-of-Note / Astute RAG 基线和全量、噪声实验均留待后续明确启动。现有基线为 Flat Dense RAG、MMR、Condition-First；不将未实现的方法列为已完成基线。
+**当前状态（2026-12-01）：两项校验修复与固定 50 题开发重放已完成，参数尚未调优/冻结。** Claim 先归一化空白再逐条验引文，非法项记录后跳过；溯因的格式、长度或引用错误按单条提案拒收。38 项离线检查通过，原轮 88 次抽取响应全部原样复用，补齐原轮未执行的 112 批，另复用 1 条溯因响应。50 题均进入最终生成，49 题正常解析、1 题在 2048 tokens 截断计零；42 题分裂，8 题严格退化的证据和 Prompt 与 CF 一致。
 
-研究定义见 [V2 方法文档](docs/CAM_RAG_问题定义与方法定义_V2_含新旧代码修改对照.docx)。v1 实验、过期配置及旧 README 已移入本地 `backup/cam_rag_v1_20261201/`，不再用于 V2 续跑或结果主表。`results/` 继续留空。源码、配置、测试夹具、统计和研究文档上传 Git；原始数据、模型缓存、虚拟环境、实验结果、备份和本地开发历史不上传。
+| 开发指标 | 修复后 V2 | 同题 CF 缓存 |
+| --- | ---: | ---: |
+| 答案代理 F1 | 21.54% | 20.84% |
+| 条件代理 F1 | 10.51% | 10.11% |
+| 联合代理 F1 | 3.41% | 3.22% |
+| 引文精度代理 | 33.95% | 35.36% |
+| 输出失败 | 1/50 | 0/50 |
+
+本轮为真实 Llama 开发运行与上一轮同模型、同预算 CF 缓存的比较，未调用语义裁判，不属于独立测试结论。V2 逻辑成本为 529 次调用、637331 tokens（含复用），CF 为 50 次、65587 tokens；小幅代理增益伴随更高前端成本。本轮实际新增 440 次调用、542528 tokens，重放耗时约 41 分 33 秒。原轮与重跑结果分别保存在本地 `results/cam_rag_v2_dev50_20261201/` 和 `results/cam_rag_v2_dev50_claim_repair_20261201/`，不纳入 Git；所有原始响应、拒收记录和失败输出均保留。未改变聚类/MDL 参数、Prompt、Schema、预算或严格退化，不自动开展后续调参、裁判或扩展实验。
+
+研究定义见 [V2 方法文档](docs/CAM_RAG_问题定义与方法定义_V2_含新旧代码修改对照.docx)。v1 实验、过期配置及旧 README 已移入本地 `backup/cam_rag_v1_20261201/`，不再用于 V2 续跑或结果主表。`results/` 保存本地 V2 开发输出。源码、配置、测试夹具、统计和研究文档上传 Git；原始数据、模型缓存、虚拟环境、实验结果、备份和本地开发历史不上传。
 
 ## 安装与数据
 
@@ -55,9 +65,9 @@ ConditionalQA 按原网页 HTML 元素构成证据块，附带上级标题，保
 | 模块 | 当前行为 |
 | --- | --- |
 | `retrieval.py` | 复用 BGE 稠密 Top-M 候选池，默认 M=20；答案、支撑片段和条件使用不带检索 query 前缀的归一化向量 |
-| `method/claims.py` | 批量抽取 `{id, source_id, answer, statement, quote}`，保留原段落；`source_id/answer/quote` 对应文档中的 `passage_id/answer_text/support_span`；引文必须为原文子串，同段多条件可形成多个 Claim |
+| `method/claims.py` | 批量抽取 `{id, source_id, answer, statement, quote}`，保留原段落；`source_id/answer/quote` 对应文档中的 `passage_id/answer_text/support_span`；引文与源文本先归一化空白再匹配子串；非法 Claim 逐条拒收并写入 `rejected_claims`，同批合法声明保留，同段多条件可形成多个 Claim |
 | `method/conflicts.py` | 按答案归一化或余弦相似度聚类；使用 complete-link，避免相似链串联合并；对每个答案簇的总权重做 log 平滑 |
-| `method/abduction.py` | 每对答案簇仅取最高权重 Claim 作代表，按两簇总权重之和降序排序后最多取 6 对，同分时保持原始枚举顺序；普通 JSON 生成、短静态 Schema 事后验证和原文子串校验；不向服务发送溯因 Schema |
+| `method/abduction.py` | 每对答案簇仅取最高权重 Claim 作代表，按两簇总权重之和降序排序后最多取 6 对，同分时保持原始枚举顺序；普通 JSON 生成、短静态 Schema 事后验证和原文子串校验，格式/长度/引用校验失败逐提案写入 `rejected_attributions` 后继续；不向服务发送溯因 Schema |
 | `method/splitting.py` | 基于答案簇分布计算 Shannon 数据比特数；按锚点和支撑片段到条件的相似度软分配，严格正 MDL 增益才分裂 |
 | `method/generation.py` | 无分裂恢复原始 Dense Top-K / CF Prompt；有分裂时按显式 scenario/date/location 路由到一叶，欠指定问题保留全部叶，始终只调用一次最终生成 |
 | `method/pipeline.py` | 串接上述阶段，保存簇、仲裁、每个候选分裂的比特项、原始阶段响应和成本；本地模型编码共用锁 |
@@ -79,13 +89,13 @@ DeltaL = L_data(parent) - L_data(left) - L_data(right) - lambda * L_model
 
 **严格退化的边界：** 判断完整树的叶节点，而不是路由后叶数；未分裂时无论是否有显式场景，都恢复仲裁前的 Dense Top-K、原始 CF Prompt、普通 JSON 解析及相同的最终生成预算。由此，无分裂样本不应用前端过滤；FaithEval-Inconsistent 的冲突信号沿用 CF 的 `conflict` 指令。该协议保证相同输入和调用方式，不保证两次模型输出、分数相同或 CAM 效果必然优于基线。簇代表、引文子串校验、log 平滑和正 MDL 增益也不构成语义正确或抗噪性能证明。
 
-后续实验观察项（尚未运行）：Exp 2 单答案含噪样本若已被 Noise 仲裁过滤，未分裂退化仍可能把对应原段落恢复进 Top-K，应核对 `excluded` 与最终 `evidence_ids` 的重合。50 题开发集需统计 `model_output_error`，单列 `Claim quote is not a verbatim source span` 的整题失败率；若该错误偏多，再评估逐条拒收非法 Claim、保留同批合法 Claim 的策略。当前保留严格引文校验与整题失败行为。
+开发观察与后续事项：首轮引文整题失败问题已通过逐 Claim、逐提案拒收修复；真实重放保留 811 条 Claim，拒收 172 条 Claim 和 137 条溯因提案。通过字面检查不代表语义已验证；剩余 1 条最终生成截断仍按原规则计零。Exp 2 尚未运行；无分裂退化恢复已过滤噪声的风险仍待核对 `excluded` 与最终 `evidence_ids`。
 
 ## 配置与后续运行入口
 
 [configs/cam_rag.json](configs/cam_rag.json) 是未冻结的 V2 起点：`cluster_sim_threshold=0.85`、`max_cluster_pairs=6`、`mdl_lambda=0.1`、`max_depth=2`。保留现有每批 5 段、每段最多 3 条声明和 4096/768/2048 tokens 的抽取/溯因/最终生成预算；声明上限可能截断条款覆盖，后续需验证。文档建议的 λ={0.05,0.1,0.2,0.4} 扫描尚未执行。v1 的 `max_abduction_pairs`、`generation_mode=per_leaf` 配置已移出活动目录，不做隐式兼容。
 
-以下是未来经用户要求启动时使用的命令，本轮没有执行：
+以下命令用于显式启动默认主线；固定开发集运行需另外指定 `--ids-file`：
 
 ```bash
 export CAM_RAG_BASE_URL="https://YOUR-SERVICE/v1"
@@ -105,7 +115,7 @@ bash scripts/run_baselines.sh --api-key-env MODEL_API_KEY \
 
 ## 输出、评测与验证范围
 
-运行时保存 `run.json`、`predictions.jsonl`、`summary.json` 和 `scores.csv`。CAM 额外保存 `cam_trace`，记录 `method_version=v2`、答案簇、三向归因、仲裁、完整树、路由及实际/逻辑调用数和 token。前端抽取、溯因成本必须计入总成本。`--cam-replay` 只复用 V2 中模型、端点以及阶段/Prompt/预算/发送 Schema/事后校验 Schema 全部一致且正常结束的请求，截断响应不复用；`--resume` 不能将旧协议结果混作 V2。
+运行时保存 `run.json`、`predictions.jsonl`、`summary.json` 和 `scores.csv`。CAM 额外保存 `cam_trace`，记录 `method_version=v2`、答案簇、三向归因、`rejected_claims/rejected_attributions`、仲裁、完整树、路由及实际/逻辑调用数和 token。前端抽取、溯因成本必须计入总成本。`--cam-replay` 只复用 V2 中模型、端点以及阶段/Prompt/预算/发送 Schema/事后校验 Schema 全部一致且正常结束的请求，截断响应不复用；`--resume` 不能将旧协议结果混作 V2。
 
 - ConditionalQA 保留官方 EM/F1、带条件评分及额外答案惩罚，条件引文映射回源 HTML 元素。
 - CondAmbigQA 的 `proxy_*` 仅为词面诊断；`python -m cam_rag.condambigqa_geval` 是独立的显式 judge 入口，支持 Qwen 交叉裁判与 `--compatible-judge --disable-thinking --aggregation whole-output`，本轮未调用。
@@ -116,4 +126,4 @@ bash scripts/run_baselines.sh --api-key-env MODEL_API_KEY \
 python -m unittest discover -s tests -v
 ```
 
-检查依赖本地已准备的真实基准文件。离线回归覆盖原文支撑、同段多答案、聚类保护、对数平滑、MDL 手算边界、共享质量守恒、仲裁、路由、真实历史响应解析，以及无网络的单次生成协议检查；编排测试使用脚本化阶段与固定向量，不验证嵌入或生成模型质量。V2 尚未做真实模型端到端运行，不能以这些检查宣称效果测通。Windows 后台子进程继续统一复用 `cam_rag.runtime.hidden_process_options()`。
+检查依赖本地已准备的真实基准文件。离线回归覆盖原文支撑、同段多答案、聚类保护、对数平滑、MDL 手算边界、共享质量守恒、仲裁、路由、真实历史响应解析，以及无网络的单次生成协议检查；编排测试使用脚本化阶段与固定向量，不验证嵌入或生成模型质量。离线检查不能代替模型验证。修复后的真实 50 题重放已完成，后端流程已执行，但该开发集代理比较不能替代语义裁判或独立测试。Windows 后台子进程继续统一复用 `cam_rag.runtime.hidden_process_options()`。

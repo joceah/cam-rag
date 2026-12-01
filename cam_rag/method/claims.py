@@ -2,7 +2,6 @@
 
 from typing import TypedDict
 
-from cam_rag.method.config import StageOutputError
 from cam_rag.method.conflicts import answer_key
 
 
@@ -43,20 +42,26 @@ def claim_schema(documents, max_answers):
             "additionalProperties": False}
 
 
-def materialize_claims(data, documents, offset) -> list[Claim]:
+def materialize_claims(data, documents, offset) -> tuple[list[Claim], list[dict]]:
     claims: list[Claim] = []
+    rejected = []
     for doc in documents:
         seen = set()
+        source = " ".join((doc["title"] + "\n" + doc["text"]).split())
         for value in data[doc["id"]]:
-            quote = value["quote"].strip()
+            quote = " ".join(value["quote"].split())
+            reason = None
             if not answer_key(value["answer"]) or not value["statement"].strip():
-                raise StageOutputError("Claim answer and statement must be nonempty")
-            if not quote or quote not in doc["title"] + "\n" + doc["text"]:
-                raise StageOutputError(f"Claim quote is not a verbatim source span: {doc['id']}")
+                reason = "Claim answer and statement must be nonempty"
+            elif not quote or quote not in source:
+                reason = "Claim quote is not a verbatim source span after whitespace normalization"
+            if reason:
+                rejected.append({"source_id": doc["id"], "claim": dict(value), "reason": reason})
+                continue
             key = (answer_key(value["answer"]), quote)
             if key in seen:
                 continue
             seen.add(key)
             claims.append({**doc, **value, "quote": quote,
                            "id": f"C{offset + len(claims) + 1}", "source_id": doc["id"]})
-    return claims
+    return claims, rejected
