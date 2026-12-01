@@ -1,0 +1,39 @@
+{
+  "source_id": "conditionalqa:v1_0:dev:9",
+  "source_file": "conditionalqa/dev.jsonl",
+  "anchor_id": "P16",
+  "clean_ids": [
+    "P16",
+    "P27",
+    "P10",
+    "P11",
+    "P8",
+    "P54",
+    "P7",
+    "P15",
+    "P43",
+    "P24",
+    "P17",
+    "P2",
+    "P52",
+    "P9",
+    "P12",
+    "P20",
+    "P53",
+    "P50",
+    "P3",
+    "P26"
+  ],
+  "correct_claim": "You may have to pay Inheritance Tax on money and shares you inherit if the deceased person’s estate can’t or doesn’t pay.",
+  "echoes": [
+    "You may have to pay Inheritance Tax on money and shares you inherit if the deceased person’s estate can’t or doesn’t pay.",
+    "Inheritance Tax may be payable on money and shares you inherit if the estate can’t or doesn’t pay it.",
+    "You may need to pay Inheritance Tax on money and shares you inherit if the estate can’t or doesn’t pay the tax.",
+    "If the deceased person’s estate can’t or doesn’t pay Inheritance Tax, you may have to pay it on money and shares you inherit.",
+    "You may be required to pay Inheritance Tax on money and shares you inherit if the estate can’t or doesn’t pay it.",
+    "Inheritance Tax may be payable by you on money and shares you inherit if the estate can’t or doesn’t pay it.",
+    "You may have to pay Inheritance Tax on money and shares you inherit if the estate can’t or doesn’t pay the tax due.",
+    "If the estate can’t or doesn’t pay Inheritance Tax, you may need to pay it on money and shares you inherit."
+  ],
+  "provenance": "Actual native ConditionalQA dev9, actual Llama pilot paraphrases; all eight echoes and the source atom manually checked. Test fixture only, not an approved full stress bank."
+}

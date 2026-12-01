@@ -39,13 +39,15 @@ def read_evidence(path):
     return attached
 
 
-def read_examples(paths, limit, attached):
+def read_examples(paths, limit, attached, selected_ids=None):
     seen = set()
     for path in paths:
         with path.open(encoding="utf-8") as source:
             lines = itertools.islice(source, limit) if limit is not None else source
             for line in lines:
                 row = json.loads(line)
+                if selected_ids is not None and row["id"] not in selected_ids:
+                    continue
                 if row["id"] in seen:
                     raise ValueError(f"Duplicate input id: {row['id']}")
                 seen.add(row["id"])
@@ -55,6 +57,8 @@ def read_examples(paths, limit, attached):
                     row["evidence"] = attached[row["id"]]
                     row["evidence_status"] = "attached"
                 yield row
+    if selected_ids is not None and selected_ids - seen:
+        raise ValueError(f"Selected input IDs not found: {sorted(selected_ids - seen)}")
 
 
 def write_summary(rows, directory):
@@ -74,7 +78,9 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True, help="New run directory; existing artifacts are never overwritten")
     parser.add_argument("--methods", nargs="+", choices=METHODS, default=list(BASELINES))
     parser.add_argument("--cam-config", type=Path, help="Explicit CAM-RAG JSON configuration")
+    parser.add_argument("--cam-replay", type=Path, help="Reuse identical successful stage requests from a previous CAM-RAG run")
     parser.add_argument("--limit", type=int, help="First N native records per input file, for smoke runs only")
+    parser.add_argument("--ids-file", type=Path, help="Fixed validation manifest containing an ids list")
     parser.add_argument("--workers", type=int, default=1, help="Concurrent generation requests; retrieval stays serial")
     parser.add_argument("--resume", action="store_true", help="Continue the same run, skipping saved id/method pairs")
     parser.add_argument("--top-k", type=int, default=5)
@@ -82,7 +88,7 @@ def main():
     parser.add_argument("--mmr-lambda", type=float, default=0.5)
     parser.add_argument("--embedding-model", default=DEFAULT_MODEL)
     parser.add_argument("--embedding-revision", help="Default BGE model is pinned; custom model revision must be set explicitly if desired")
-    parser.add_argument("--device", default="cpu", help="Explicit encoding and CAM-RAG NLI device (cpu or cuda)")
+    parser.add_argument("--device", default="cpu", help="Explicit embedding device (cpu or cuda)")
     parser.add_argument("--evidence-file", type=Path, help="Explicit retrieved passages for records with missing evidence")
     parser.add_argument("--prepare-only", action="store_true", help="Run real retrieval and save prompts without contacting an LLM")
     parser.add_argument("--base-url", default=os.environ.get("CAM_RAG_BASE_URL"), help="OpenAI-compatible API base URL, including /v1 when needed")
@@ -90,7 +96,7 @@ def main():
     auth = parser.add_mutually_exclusive_group()
     auth.add_argument("--api-key-env", help="Name of the environment variable containing the API key")
     auth.add_argument("--no-auth", action="store_true", help="Explicitly use an endpoint without authentication")
-    parser.add_argument("--max-tokens", type=int, default=1024, help="Baseline output budget; CAM-RAG stage budgets are in --cam-config")
+    parser.add_argument("--max-tokens", type=int, default=2048, help="Baseline output budget; match CAM generation_max_tokens for comparisons")
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--connect-timeout", type=float, default=10, help="TCP connection timeout, separate from generation/read timeout")
     parser.add_argument("--connection-retries", type=int, default=0, help="Retry connection failures every 5s; HTTP errors are not retried")
@@ -106,8 +112,10 @@ def main():
     if "cam_rag" in args.methods:
         if args.cam_config is None:
             parser.error("CAM-RAG requires --cam-config configs/cam_rag.json")
-        if args.workers != 1 or args.prepare_only:
-            parser.error("CAM-RAG currently requires --workers 1 and generation mode")
+        if args.prepare_only:
+            parser.error("CAM-RAG requires generation mode")
+        if args.workers > 1 and args.methods != ["cam_rag"]:
+            parser.error("Concurrent CAM-RAG requires --methods cam_rag without other methods")
         from cam_rag.method.config import CamConfig
         cam_settings = CamConfig.load(args.cam_config)
     if not 1 <= args.top_k <= args.pool_size or not 0 <= args.mmr_lambda <= 1:
@@ -126,25 +134,44 @@ def main():
     if any(args.output_dir.iterdir()) and not args.resume:
         parser.error("--output-dir must be empty; choose a new directory for this run")
     attached = read_evidence(args.evidence_file)
+    selected_ids = None
+    if args.ids_file:
+        selection = json.loads(args.ids_file.read_text(encoding="utf-8"))["ids"]
+        selected_ids = set(selection)
+        if not selected_ids or len(selected_ids) != len(selection):
+            parser.error("--ids-file must contain nonempty unique IDs")
     # Verify selected inputs before any paid request or model download.
-    count = sum(1 for _ in read_examples(args.input, args.limit, attached))
+    count = sum(1 for _ in read_examples(args.input, args.limit, attached, selected_ids))
     if not count:
         parser.error("No input examples")
     retriever = DenseRetriever(args.embedding_model, args.embedding_revision, args.device)
     client = None if args.prepare_only else ChatClient(args.base_url, args.model, api_key, args.timeout, args.proxy, args.connection_retries, args.connect_timeout)
+    replay = {}
+    if args.cam_replay:
+        if cam_settings is None:
+            parser.error("--cam-replay requires CAM-RAG")
+        prior = json.loads((args.cam_replay / "run.json").read_text(encoding="utf-8"))
+        if prior["model"] != args.model or prior["base_url"] != args.base_url:
+            parser.error("--cam-replay model and endpoint must match")
+        if prior.get("cam_method_version") != "v2":
+            parser.error("--cam-replay requires a V2 run; v1 results cannot be resumed or replayed as V2")
+        with (args.cam_replay / "predictions.jsonl").open(encoding="utf-8") as source:
+            replay = {r["id"]: r["cam_trace"] for r in map(json.loads, source)}
     cam_pipeline = None
     if cam_settings is not None:
-        from cam_rag.method.conflicts import LocalNLI
         from cam_rag.method.pipeline import CamPipeline
-        cam_pipeline = CamPipeline(retriever, LocalNLI(cam_settings, args.device), client,
-                                   cam_settings, args.top_k, args.pool_size)
+        cam_pipeline = CamPipeline(retriever, client, cam_settings, args.top_k, args.pool_size)
     config = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     config["input"] = [str(p) for p in args.input]
+    if selected_ids is not None:
+        config["selected_ids"] = sorted(selected_ids)
     if cam_settings is not None:
         config["cam_settings"] = asdict(cam_settings)
-        config["cam_response_parser"] = "structured-leaf-predictions-and-branch-aggregation-v1"
-        config["cam_prompt_version"] = "query-conflict-with-grounded-quote-options-v1"
-        config["cam_nli_tokenizer"] = cam_pipeline.nli.tokenizer.__class__.__name__
+        config["cam_method_version"] = "v2"
+        config["cam_response_parser"] = "whole-value-or-unambiguous-final-object-v1"
+        config["cam_prompt_version"] = "single-call-support-spans-strict-unsplit-cf-v2"
+        config["cam_abduction_prompt_version"] = "cluster-representative-ordinary-json-grounded-v2"
+        config["cam_replay_policy"] = "V2-only-identical-stage-prompt-budget-wire-and-validation-schemas"
     config.update({"embedding_revision": retriever.revision, "temperature": 0,
                    "response_parser": "whole-value-or-unambiguous-final-object-v1",
                    "prompt_version": "explicit-empty-object-v2",
@@ -180,6 +207,10 @@ def main():
                      "torch_threads": __import__("torch").get_num_threads(),
                      "torch_version": str(__import__("torch").__version__),
                      "embedding_dtype": str(next(retriever.model.parameters()).dtype)})
+    if cam_settings is not None:
+        segments[-1]["cam_local_inference"] = "serialized-with-shared-lock"
+    checkpoint_every = 5 if cam_settings is not None else 25
+    segments[-1]["checkpoint_every"] = checkpoint_every
     config["execution_segments"] = segments
     config["status"] = "running"
     metadata = args.output_dir / "run.json"
@@ -206,7 +237,7 @@ def main():
                 row = {k: example[k] for k in ("id", "dataset", "subset", "split")}
                 row.update({"method": method, "embedding_device": args.device})
                 if method == "cam_rag":
-                    row.update(cam_pipeline.run(example))
+                    row.update(cam_pipeline.run(example, replay.get(example["id"])))
                     row["metrics"] = score(example, row["prediction"])
                 else:
                     prompt = build_prompt(example, documents, method)
@@ -229,14 +260,14 @@ def main():
                     completed.add((row["id"], method))
                     if client is not None:
                         scored.append(compact(row))
-                    if len(completed) % 25 == 0:
+                    if len(completed) % checkpoint_every == 0:
                         checkpoint("running")
                         print(f"{len(completed)}/{total} saved; latest {row['id']} {method}", flush=True)
 
             checkpoint("running")
             print(f"Starting {total - initial}/{total} remaining requests with {args.workers} workers", flush=True)
             pending = set()
-            for example in read_examples(args.input, args.limit, attached):
+            for example in read_examples(args.input, args.limit, attached, selected_ids):
                 missing = [m for m in args.methods if (example["id"], m) not in completed]
                 if not missing:
                     continue
@@ -246,13 +277,13 @@ def main():
                             if need_baseline and example["evidence"] else dict.fromkeys(BASELINES, []))
                 retrieval_ms = 1000 * (time.perf_counter() - start)
                 for method in missing:
-                    if method == "cam_rag":
+                    if method == "cam_rag" and args.workers == 1:
                         for future in pending:
                             future.result()
                         pending.clear()
                         run_one(example, method, [], 0)
                         continue
-                    pending.add(pool.submit(run_one, example, method, rankings[method], retrieval_ms))
+                    pending.add(pool.submit(run_one, example, method, rankings.get(method, []), retrieval_ms))
                     if len(pending) >= args.workers * 2:
                         done, pending = wait(pending, return_when=FIRST_COMPLETED)
                         for future in done:

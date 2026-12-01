@@ -1,9 +1,8 @@
-"""Weighted conflict entropy and greedy positive-MDL binary condition trees."""
+"""Claim-level condition trees with two-part Shannon description lengths in bits."""
 
 import math
 import re
 from dataclasses import dataclass
-from itertools import combinations
 
 import numpy as np
 
@@ -15,49 +14,66 @@ class SplitProposal:
     vectors: np.ndarray
 
 
-def conflict_entropy(indices, weights, contradiction):
-    pairs = list(combinations(indices, 2))
-    normalizer = math.fsum(weights[i] * weights[j] for i, j in pairs)
-    numerator = math.fsum(weights[i] * weights[j] * contradiction[i, j] for i, j in pairs)
-    return numerator / (normalizer + 1e-12)
+def shannon_data_bits(indices, weights, labels):
+    """L(D_m | m) = W(m) H(p_m), with the empty node contributing zero bits."""
+    masses = {}
+    for i in indices:
+        masses[labels[i]] = masses.get(labels[i], 0.0) + float(weights[i])
+    total = math.fsum(masses.values())
+    return math.fsum(mass * math.log2(total / mass) for mass in masses.values() if mass > 0)
 
 
-def mdl_gain(parent, left, right, conditions, weights, contradiction, penalty):
-    total = float(weights[parent].sum())
-    wl, wr = float(weights[left].sum()), float(weights[right].sum())
-    length = sum(len(re.findall(r"\w+", c)) for c in conditions)
-    complexity = math.log1p(length) / (1 + math.log1p(min(wl, wr)))
-    reduction = (conflict_entropy(parent, weights, contradiction)
-                 - wl / total * conflict_entropy(left, weights, contradiction)
-                 - wr / total * conflict_entropy(right, weights, contradiction))
-    return {"gain": reduction - penalty * complexity, "entropy_reduction": reduction,
-            "complexity": complexity, "left_weight": wl, "right_weight": wr,
-            "condition_length_words": length}
+def split_weights(weights, left, right):
+    lw, rw = np.zeros_like(weights), np.zeros_like(weights)
+    shared = set(left) & set(right)
+    for indices, target in ((left, lw), (right, rw)):
+        for i in indices:
+            target[i] = weights[i] / (2 if i in shared else 1)
+    return lw, rw
 
 
-def build_tree(active, proposals, vectors, weights, contradiction, config, documents):
-    def grow(indices, path, depth, name):
+def mdl_gain(parent, left, right, conditions, weights, labels, penalty):
+    left_weights, right_weights = split_weights(weights, left, right)
+    parent_bits = shannon_data_bits(parent, weights, labels)
+    left_bits = shannon_data_bits(left, left_weights, labels)
+    right_bits = shannon_data_bits(right, right_weights, labels)
+    # A deterministic Unicode word/punctuation tokenizer defines |tokens(c)|.
+    length = sum(len(re.findall(r"\w+|[^\w\s]", c)) for c in conditions)
+    model_bits = math.log2(1 + length) + 1
+    reduction = parent_bits - left_bits - right_bits
+    return {"gain": reduction - penalty * model_bits, "data_gain_bits": reduction,
+            "parent_data_bits": parent_bits, "left_data_bits": left_bits, "right_data_bits": right_bits,
+            "model_bits": model_bits, "penalty_bits": penalty * model_bits,
+            "left_weight": float(left_weights.sum()), "right_weight": float(right_weights.sum()),
+            "condition_tokens": length}
+
+
+def build_tree(active, proposals, vectors, weights, labels, config, claims):
+    def grow(indices, path, depth, name, local_weights):
+        bits = shannon_data_bits(indices, local_weights, labels)
         node = {"id": name, "indices": list(indices), "conditions": list(path),
-                "evidence_ids": [documents[i]["id"] for i in indices],
-                "weight": float(weights[indices].sum()),
-                "conflict_entropy": conflict_entropy(indices, weights, contradiction),
+                "claim_ids": [claims[i]["id"] for i in indices],
+                "evidence_ids": list(dict.fromkeys(claims[i]["source_id"] for i in indices)),
+                "weight": float(local_weights[indices].sum()), "data_bits": bits,
                 "children": [], "candidate_splits": []}
-        if len(indices) < 2 or depth >= config.max_depth:
-            node["stop_reason"] = "singleton_or_empty" if len(indices) < 2 else "max_depth"
+        if len(indices) < 2 or bits == 0 or depth >= config.max_depth:
+            node["stop_reason"] = ("singleton_or_empty" if len(indices) < 2 else
+                                   "answer_consensus" if bits == 0 else "max_depth")
             return node
         choices = []
         for proposal in proposals:
             if not set(proposal.pair).issubset(indices):
                 continue
-            membership = np.argmax(vectors[indices] @ proposal.vectors.T, axis=1)
-            # Grounded source pair anchors are on opposite sides; ties elsewhere choose side 0.
-            membership[indices.index(proposal.pair[0])] = 0
-            membership[indices.index(proposal.pair[1])] = 1
-            left = [i for i, side in zip(indices, membership) if side == 0]
-            right = [i for i, side in zip(indices, membership) if side == 1]
-            values = mdl_gain(indices, left, right, proposal.conditions, weights, contradiction, config.mdl_lambda)
+            scores = vectors[indices] @ proposal.vectors.T
+            membership = scores >= scores.max(axis=1, keepdims=True) - config.soft_assignment_margin
+            membership[indices.index(proposal.pair[0])] = [True, False]
+            membership[indices.index(proposal.pair[1])] = [False, True]
+            left = [i for i, sides in zip(indices, membership) if sides[0]]
+            right = [i for i, sides in zip(indices, membership) if sides[1]]
+            values = mdl_gain(indices, left, right, proposal.conditions, local_weights, labels, config.mdl_lambda)
             record = {**values, "pair": list(proposal.pair), "conditions": list(proposal.conditions),
-                      "left_indices": left, "right_indices": right}
+                      "left_indices": left, "right_indices": right,
+                      "shared_indices": sorted(set(left) & set(right))}
             node["candidate_splits"].append(record)
             choices.append((record, proposal))
         if not choices:
@@ -68,10 +84,12 @@ def build_tree(active, proposals, vectors, weights, contradiction, config, docum
             node["stop_reason"] = "no_positive_mdl_gain"
             return node
         node["accepted_split"] = record
+        child_weights = split_weights(local_weights, record["left_indices"], record["right_indices"])
         for side, key in enumerate(("left_indices", "right_indices")):
-            node["children"].append(grow(record[key], (*path, proposal.conditions[side]), depth + 1, f"{name}.{side}"))
+            node["children"].append(grow(record[key], (*path, proposal.conditions[side]), depth + 1,
+                                         f"{name}.{side}", child_weights[side]))
         return node
-    return grow(list(active), (), 0, "root")
+    return grow(list(active), (), 0, "root", weights)
 
 
 def leaves(node):

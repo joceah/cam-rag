@@ -8,5 +8,6 @@ __pycache__/
 !/data/stats.json
 /models/
 /results/
+/backup/
 /docs/develop_history.md
 /docs/temp/

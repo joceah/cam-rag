@@ -1,7 +1,4 @@
-"""Algorithm invariants and regression cases from real baseline responses.
-
-Real NLI and LLM integration are run separately and retained under results/.
-"""
+"""Offline V2 invariants and regressions on native inputs and saved model responses."""
 
 import json
 import math
@@ -10,10 +7,13 @@ from pathlib import Path
 
 import numpy as np
 
-from cam_rag.method.abduction import arbitrate, date_interval, validate_attribution
+from cam_rag.method.abduction import ABDUCTION_SCHEMA, arbitrate, date_interval, validate_attribution
 from cam_rag.method.config import CamConfig, StageOutputError
-from cam_rag.method.generation import aggregate, route
-from cam_rag.method.splitting import SplitProposal, build_tree, conflict_entropy, mdl_gain
+from cam_rag.method.claims import claim_schema, materialize_claims
+from cam_rag.method.conflicts import answer_key, cluster_claims, smoothed_weights
+from cam_rag.method.generation import route, strict_degeneration, tree_prompt
+from cam_rag.method.splitting import SplitProposal, build_tree, mdl_gain, shannon_data_bits, split_weights
+from cam_rag.prompts import build_prompt
 from cam_rag.structured import parse_structured
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +25,63 @@ def real_example(relative):
 
 
 class CamMethodTests(unittest.TestCase):
+    def test_unsplit_tree_uses_exact_condition_first_prompt(self):
+        for source in ("condambigqa/train.jsonl", "faitheval/inconsistent/test.jsonl",
+                       "faitheval/counterfactual/test.jsonl", "faitheval/unanswerable/test.jsonl"):
+            example = real_example(source)
+            docs = example["evidence"][:5]
+            branches = [{"node_id": "root", "conditions": [], "evidence_ids": [d["id"] for d in docs]}]
+            self.assertTrue(strict_degeneration(branches))
+            self.assertEqual(tree_prompt(example, docs, branches), build_prompt(example, docs, "condition_first"))
+
+    def test_unsplit_explicit_scenario_also_degenerates_to_cf(self):
+        example = real_example("conditionalqa/dev.jsonl")
+        docs = example["evidence"][:5]
+        branches = [{"node_id": "root", "conditions": [], "evidence_ids": [d["id"] for d in docs]}]
+        self.assertTrue(example["query_context"]["scenario"])
+        self.assertTrue(strict_degeneration(branches))
+        self.assertEqual(tree_prompt(example, docs, branches), build_prompt(example, docs, "condition_first"))
+
+    def test_tree_context_shares_global_fragment_labels(self):
+        example = real_example("condambigqa/train.jsonl")
+        docs = example["evidence"][:3]
+        branches = [{"node_id": "left", "conditions": ["in casual mode"],
+                     "evidence_ids": [docs[0]["id"], docs[1]["id"]], "claims": []},
+                    {"node_id": "right", "conditions": ["in ranked mode"],
+                     "evidence_ids": [docs[1]["id"], docs[2]["id"]], "claims": []}]
+        prompt = tree_prompt(example, docs, branches)
+        self.assertFalse(strict_degeneration(branches))
+        paths = json.loads(prompt.split("Condition tree (paths and assigned fragments):\n", 1)[1]
+                           .split("\nUse this tree", 1)[0])
+        self.assertEqual(paths[0]["fragments"], ["Fragment 1", "Fragment 2"])
+        self.assertEqual(paths[1]["fragments"], ["Fragment 2", "Fragment 3"])
+        self.assertEqual(paths[1]["conditions"], ["in ranked mode"])
+
+    def test_real_within_passage_answers_trigger_divergence(self):
+        example = real_example("condambigqa/train.jsonl")
+        doc = next(d for d in example["evidence"] if d["id"] == "F2")
+        quote = "Matches last only four minutes for a casual and three minutes for a ranked."
+        self.assertIn(quote, doc["text"])
+        claims = materialize_claims({"F2": [
+            {"answer": "four minutes", "statement": "A casual match lasts four minutes.", "quote": quote},
+            {"answer": "three minutes", "statement": "A ranked match lasts three minutes.", "quote": quote}]}, [doc], 0)
+        # Deliberately identical vectors: distinct quantities must remain distinct.
+        clusters, labels = cluster_claims(claims, np.ones((2, 1)), .85)
+        self.assertEqual(clusters, [[0], [1]])
+        self.assertEqual(labels.tolist(), [0, 1])
+        self.assertEqual([c["source_id"] for c in claims], ["F2", "F2"])
+
+    def test_shared_membership_conserves_weight(self):
+        docs = [{**d, "source_id": d["id"]} for d in real_example("condambigqa/train.jsonl")["evidence"][:3]]
+        weights = np.ones(3)
+        labels = np.array([0, 1, 0])
+        vectors = np.array([[1., 0.], [0., 1.], [0.7, 0.7]])
+        proposal = SplitProposal((0, 1), ("in casual mode", "in ranked mode"), np.eye(2))
+        settings = CamConfig(mdl_lambda=0, max_depth=1)
+        tree = build_tree([0, 1, 2], [proposal], vectors, weights, labels, settings, docs)
+        self.assertEqual([n["indices"] for n in tree["children"]], [[0, 2], [1, 2]])
+        self.assertAlmostEqual(sum(n["weight"] for n in tree["children"]), tree["weight"])
+
     def test_real_saved_response_recovery_and_ambiguity(self):
         rows = json.loads((ROOT / "tests/fixtures/real_llama_parse_failures.json").read_text(encoding="utf-8"))
         expected = {"conditionalqa:v1_0:dev:89": "", "faitheval:inconsistent:test:1405": "248.48",
@@ -40,24 +97,25 @@ class CamMethodTests(unittest.TestCase):
 
     def test_mdl_hand_calculated_boundary_and_mass_conservation(self):
         example = real_example("faitheval/inconsistent/test.jsonl")
-        docs = example["evidence"][:2]
+        docs = [{**d, "source_id": d["id"]} for d in example["evidence"][:2]]
         self.assertEqual(len(docs), 2)
         weights = np.array([1., 1.])
-        contra = np.array([[0., 1.], [1., 0.]])
+        labels = np.array([0, 1])
         vectors = np.eye(2)
         conditions = ("condition A", "condition B")
-        values = mdl_gain([0, 1], [0], [1], conditions, weights, contra, 0)
-        self.assertAlmostEqual(values["gain"], 1.)
-        self.assertAlmostEqual(values["complexity"], math.log(5) / (1 + math.log(2)))
+        values = mdl_gain([0, 1], [0], [1], conditions, weights, labels, 0)
+        self.assertAlmostEqual(values["gain"], 2.)
+        self.assertAlmostEqual(values["model_bits"], math.log2(5) + 1)
         proposal = SplitProposal((0, 1), conditions, vectors)
         settings = CamConfig.load(ROOT / "configs/cam_rag.json")
-        tree = build_tree([0, 1], [proposal], vectors, weights, contra, settings, docs)
+        tree = build_tree([0, 1], [proposal], vectors, weights, labels, settings, docs)
         self.assertEqual([n["indices"] for n in tree["children"]], [[0], [1]])
         self.assertEqual(sum(n["weight"] for n in tree["children"]), tree["weight"])
         strict = CamConfig(**{**settings.__dict__, "mdl_lambda": 10})
-        rejected = build_tree([0, 1], [proposal], vectors, weights, contra, strict, docs)
+        rejected = build_tree([0, 1], [proposal], vectors, weights, labels, strict, docs)
         self.assertEqual(rejected["stop_reason"], "no_positive_mdl_gain")
-        self.assertEqual(conflict_entropy([0], weights, contra), 0)
+        self.assertEqual(shannon_data_bits([0], weights, labels), 0)
+        self.assertEqual(shannon_data_bits([], weights, labels), 0)
 
     def test_grounding_rejects_invented_quotes_on_real_documents(self):
         docs = real_example("faitheval/inconsistent/test.jsonl")["evidence"][:2]
@@ -70,23 +128,26 @@ class CamMethodTests(unittest.TestCase):
 
     def test_temporal_supersession_and_noise_ties_are_distinct(self):
         self.assertEqual(date_interval("2020-02")[1].day, 29)
-        attributions = [{"is_conflict": True, "relation": "Temporal", "older": 0, "newer": 1, "pair": [0, 1]},
+        claims = [{"quote": "in 2000"}, {"quote": "in 2010"}]
+        groups = [[0], [1]]
+        attributions = [{"is_conflict": True, "relation": "Temporal", "older": 0, "newer": 1,
+                         "date_a": "2000", "date_b": "2010", "pair": [0, 1]},
                         {"is_conflict": True, "relation": "Noise", "pair": [0, 1]}]
-        active, excluded = arbitrate(attributions, np.array([.9, .4]), 2, .1)
+        active, excluded = arbitrate(attributions, np.array([.9, .4]), groups, .1, claims)
         self.assertEqual(active, [1])
         self.assertEqual(excluded[0]["reason"], "superseded")
-        active, excluded = arbitrate([{"is_conflict": True, "relation": "Noise", "pair": [0, 1]}], np.ones(2), 2, .1)
+        active, excluded = arbitrate([{"is_conflict": True, "relation": "Noise", "pair": [0, 1]}], np.ones(2), groups, .1, claims)
         self.assertEqual(active, [0, 1])
         self.assertEqual(excluded, [])
         temporal = [{"is_conflict": True, "relation": "Temporal", "older": 0, "newer": 1,
                      "pair": [0, 1], "date_a": "2000", "date_b": "2010"}]
-        active, _ = arbitrate(temporal, np.ones(2), 2, .1, query_date="2005")
+        active, _ = arbitrate(temporal, np.ones(2), groups, .1, claims, query_date="2005")
         self.assertEqual(active, [0])
-        active, _ = arbitrate(temporal, np.ones(2), 2, .1, query_date="1990")
+        active, _ = arbitrate(temporal, np.ones(2), groups, .1, claims, query_date="1990")
         self.assertEqual(active, [])
-        active, _ = arbitrate(temporal, np.ones(2), 2, .1, query_date="2010")
+        active, _ = arbitrate(temporal, np.ones(2), groups, .1, claims, query_date="2010")
         self.assertEqual(active, [0, 1])
-        active, excluded = arbitrate([{"is_conflict": False, "relation": "Noise", "pair": [0, 1]}], np.array([.1, .9]), 2, .1)
+        active, excluded = arbitrate([{"is_conflict": False, "relation": "Noise", "pair": [0, 1]}], np.array([.1, .9]), groups, .1, claims)
         self.assertEqual(active, [0, 1])
         self.assertEqual(excluded, [])
 
@@ -100,12 +161,69 @@ class CamMethodTests(unittest.TestCase):
         self.assertEqual(len(nodes), 2)
         self.assertEqual(trace["mode"], "all_branches")
 
-    def test_disagreeing_branches_are_not_silently_collapsed(self):
-        example = real_example("faitheval/counterfactual/test.jsonl")
-        branches = [{"prediction": {"answers": [], "final_answer": a}} for a in ("A", "B")]
-        self.assertEqual(aggregate(branches, example)["final_answer"], "")
-        example = real_example("faitheval/inconsistent/test.jsonl")
-        self.assertEqual(aggregate(branches, example)["final_answer"], "conflict")
+    def test_smoothed_cluster_mass_on_saved_real_echoes(self):
+        fixture = json.loads((ROOT / "tests/fixtures/stress_echoes_real.json").read_text(encoding="utf-8"))
+        claims = [{"id": f"C{i}", "source_id": f"P{i}", "answer": text, "retrieval_score": 0.0}
+                  for i, text in enumerate(fixture["echoes"])]
+        # Test the weighting law, with equivalence supplied explicitly rather than claiming model accuracy.
+        weights = smoothed_weights(claims, [list(range(len(claims)))])
+        self.assertAlmostEqual(float(weights.sum()), math.log2(1 + len(claims) * .5))
+        self.assertLess(float(weights.sum()), len(claims) * math.log2(1.5))
+        single_source = [{**c, "source_id": "P1"} for c in claims]
+        self.assertAlmostEqual(float(smoothed_weights(single_source, [list(range(len(claims)))]).sum()), math.log2(1.5))
+
+    def test_complete_link_prevents_similarity_chains(self):
+        angles = np.deg2rad([0, 20, 40])
+        vectors = np.column_stack((np.cos(angles), np.sin(angles)))
+        claims = [{"answer": s} for s in ("first wording", "second wording", "third wording")]
+        clusters, _ = cluster_claims(claims, vectors, .9)
+        self.assertEqual(clusters, [[0, 1], [2]])
+        claims = [{"answer": s} for s in ("yes", "no", "3.5 minutes", "35 minutes", "A")]
+        clusters, _ = cluster_claims(claims, np.ones((5, 1)), .85)
+        self.assertNotEqual(answer_key("3.5 minutes"), answer_key("35 minutes"))
+        self.assertNotEqual(answer_key("-3.5"), answer_key("3.5"))
+        self.assertNotEqual(answer_key("3%"), answer_key("3"))
+        self.assertTrue(answer_key("A"))
+        self.assertNotEqual(next(i for i, c in enumerate(clusters) if 0 in c),
+                            next(i for i, c in enumerate(clusters) if 1 in c))
+
+    def test_noise_uses_cluster_mass_and_temporal_keeps_undated_members(self):
+        claims = [{"quote": "in 2000"}, {"quote": "in 2010"}, {"quote": "undated"}]
+        groups = [[0, 2], [1]]
+        noise = [{"is_conflict": True, "relation": "Noise", "pair": [0, 1]}]
+        active, _ = arbitrate(noise, np.array([.2, .7, .2]), groups, .1, claims)
+        self.assertEqual(active, [1])
+        temporal = [{"is_conflict": True, "relation": "Temporal", "pair": [0, 1],
+                     "older": 0, "newer": 1, "date_a": "2000", "date_b": "2010"}]
+        active, _ = arbitrate(temporal, np.ones(3), groups, .1, claims)
+        self.assertEqual(active, [1, 2])
+
+    def test_low_mass_split_and_shared_mass_information_identity(self):
+        labels = np.array([0, 1, 0])
+        weights = np.array([1., .001, .5])
+        conditions = ("in casual mode", "in ranked mode")
+        low_mass = mdl_gain([0, 1], [0], [1], conditions, weights, labels, .1)
+        self.assertLess(low_mass["gain"], 0)
+        lw, rw = split_weights(weights, [0, 2], [1, 2])
+        np.testing.assert_allclose(lw + rw, weights)
+        values = mdl_gain([0, 1, 2], [0, 2], [1, 2], conditions, weights, labels, 0)
+        self.assertGreaterEqual(values["data_gain_bits"], -1e-12)
+        self.assertAlmostEqual(values["parent_data_bits"] - values["left_data_bits"] - values["right_data_bits"],
+                               values["data_gain_bits"])
+
+    def test_grounding_includes_noise_and_schemas_have_no_quote_enumerations(self):
+        docs = real_example("faitheval/inconsistent/test.jsonl")["evidence"][:2]
+        item = {"is_conflict": True, "relation": "Noise", "quote_a": docs[0]["text"][:80],
+                "quote_b": "THIS IS NOT A SOURCE SUBSTRING"}
+        with self.assertRaisesRegex(StageOutputError, "verbatim"):
+            validate_attribution(item, (0, 1), docs)
+        self.assertNotIn("enum", ABDUCTION_SCHEMA["properties"]["quote_a"])
+        schema = claim_schema(docs, 3)
+        self.assertNotIn("enum", schema["properties"][docs[0]["id"]]["items"]["properties"]["quote"])
+        item.update(relation="Conditional", condition_a="according to document A", condition_b="according to document B",
+                    quote_b=docs[1]["text"][:80])
+        with self.assertRaisesRegex(StageOutputError, "Source labels"):
+            validate_attribution(item, (0, 1), docs)
 
 
 if __name__ == "__main__":

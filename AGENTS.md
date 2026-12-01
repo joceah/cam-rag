@@ -7,13 +7,13 @@
 本项目研究 **CAM-RAG（Conflict-Abductive and MDL-Splitting RAG）**：面向**多条件（Multi-Conditional）且高噪声（High-Noise）知识库**的检索增强生成算法，目标面向 **KDD 2027 Cycle 2 Research Track**（可兼容 SIGIR / ACL）。
 
 当前研究依据：
-- `CAM_RAG_多条件高噪声知识库RAG研究计划与实验方案.docx`
+- `docs/CAM_RAG_问题定义与方法定义_V2_含新旧代码修改对照.docx`
 按当前任务需要读取研究计划相关部分，不必每次完整重读。计划中的方法与实验设计仍可讨论修订；新用户决策优先于旧版计划。
 一些中间过程说明文档如果一定需要保存的话，可以放进`docs/temp`目录下
 下面的当前阶段允许你实时更新，但是必须要简洁明了，尽量几句话就概述完，不要长篇大论
 
 ## 当前阶段
-CAM-RAG 四阶段首版已实现于 `cam_rag/method/`，配置见 `configs/cam_rag.json`，通过 `--methods cam_rag` 或 `scripts/run_cam_rag.sh` 运行。15 项检查及 10 题真实端到端检查通过，另有真实双证据的正 MDL 分裂与路由验证；尚未做 CAM-RAG 全量效果评测，当前模型的条件归因仍有语义错误，不能宣称优于基线。原始三基线 637 条失败已全部恢复（163 条离线、474 条同服务补跑），修复版 21,831 条结果位于 `results/llama31_8b_recovered_20261130/`，原成功 21,194 条未变；补跑协议与原始预算不同。G-Eval 等待用户部署评分模型；SituatedQA 按要求跳过，不下载 19GB Wikipedia。
+2026-12-01 已按 V2 文档完成核心模块原地改造：Claim 答案簇、log 平滑权重、簇代表溯因、Shannon 两段式 MDL、单次生成和无分裂 CF 严格退化。V2 参数尚未调优/冻结，未运行任何 V2 实验；旧实验、过期配置及旧 README 保留于 backup，results/ 继续留空。当前仅完成离线代码验证，后续选参、新基线复现和实验须按用户后续指令启动。
 
 ## 代码、运行与目录
 

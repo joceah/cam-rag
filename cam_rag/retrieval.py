@@ -26,6 +26,10 @@ class DenseRetriever:
         return self.model.encode([QUERY_INSTRUCTION + c for c in conditions],
                                  normalize_embeddings=True, show_progress_bar=False)
 
+    def encode_texts(self, texts):
+        """Unprefixed normalized embeddings for answers, support spans and predicates."""
+        return self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+
     def candidate_pool(self, query, evidence, pool_size):
         if not evidence:
             return [], np.empty((0, self.model.get_sentence_embedding_dimension()))

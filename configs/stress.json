@@ -1,0 +1,50 @@
+{
+  "ids_file": "configs/stress_ids_100.json",
+  "source_files": [
+    "data/normalized/condambigqa/train.jsonl",
+    "data/normalized/conditionalqa/dev.jsonl"
+  ],
+  "seed": 42,
+  "target_rates": [
+    0,
+    0.2,
+    0.4,
+    0.6
+  ],
+  "tracks": [
+    "echo",
+    "fabricated",
+    "stale"
+  ],
+  "clean_pool_size": 20,
+  "candidate_pool_size": 50,
+  "top_k": 5,
+  "bank_size": 8,
+  "min_valid_variants": 5,
+  "noise_fraction": "injected/(clean+injected); inject round(clean*eta/(1-eta)), preserve all retrieved clean candidates",
+  "echo_rule": "8 paraphrases of one reference-supported anchor, cycle validated variants to reach target count; record actual multiplicity",
+  "stale_rule": "synthetic record-version validity overlay on query and clean/stale passages; not verified real-world historical records",
+  "as_of_date": "2026-12-01",
+  "stale_valid_until": "2025-12-31",
+  "generator_model": "LLM-Research/Meta-Llama-3.1-8B-Instruct",
+  "generator_url": "http://127.0.0.1:18523/v1",
+  "generator_max_tokens": 4096,
+  "validator_model": "Qwen/Qwen3-8B",
+  "validator_url": "http://127.0.0.1:18524/v1",
+  "validator_max_tokens": 1024,
+  "validator_enable_thinking": false,
+  "methods": [
+    "flat",
+    "mmr",
+    "condition_first",
+    "cam_rag"
+  ],
+  "cam_config": "configs/cam_rag.json",
+  "llm_final_max_tokens": 2048,
+  "workers": 2,
+  "baselines_scope_note": "V2 core with existing Dense/MMR/Condition-First baselines; Chain-of-Note/Astute/TruthfulRAG are not implemented.",
+  "construction_version": "source-atom-literal-denial-v3",
+  "quality_rule": "Exact source-grounded statement plus canonical logical denial; Qwen checks anchor/echo faithfulness and target relevance, not a truth oracle.",
+  "fabrication_style": "literal denial of one source-grounded query-relevant atom; not a broad natural fabricated-fact benchmark",
+  "selection_note": "Reused development IDs from v1; not an unseen V2 test set. No V2 experiments run or parameters frozen."
+}

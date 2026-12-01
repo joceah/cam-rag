@@ -10,3 +10,6 @@ jsonschema>=4.20,<5
 # Optional CUDA encoding: torch==2.10.0 and torchvision==0.25.0 from the official cu128 index (README).
 # Used only by the explicit CondAmbigQA G-Eval command.
 deepeval==4.3.6
+httpx>=0.27,<1
+# Controlled stress-test figures (no effect on generation).
+matplotlib>=3.8,<4

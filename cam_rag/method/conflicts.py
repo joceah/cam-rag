@@ -1,70 +1,71 @@
-"""Symmetric local NLI, conflict discovery, and evidence reliability weights."""
+"""Answer equivalence clusters and logarithmically smoothed evidence weights."""
 
-from itertools import combinations
-from pathlib import Path
+import math
+import re
+from collections import Counter
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
+
+def answer_key(text):
+    """Keep articles, numbers and decimal punctuation; these can be answers."""
+    return " ".join(re.findall(r"[+-]?\d+(?:[.,]\d+)*(?:%|\b)|\w+", text.casefold()))
 
 
-class LocalNLI:
-    def __init__(self, config, device):
-        import torch
-        from transformers import AutoModelForSequenceClassification, AutoTokenizer
-
-        self.torch, self.config, self.device = torch, config, device
-        options = {"revision": config.nli_revision, "cache_dir": str(ROOT / "data/cache/nli")}
-        self.tokenizer = AutoTokenizer.from_pretrained(config.nli_model, use_fast=False, **options)
-        self.model = AutoModelForSequenceClassification.from_pretrained(config.nli_model, **options).to(device).eval()
-        self.labels = {str(v).lower(): int(k) for k, v in self.model.config.id2label.items()}
-        if set(self.labels) != {"contradiction", "entailment", "neutral"}:
-            raise ValueError(f"NLI model must name all three labels, got {self.labels}")
-
-    def predict(self, pairs):
-        result = []
-        for start in range(0, len(pairs), self.config.nli_batch_size):
-            batch = pairs[start:start + self.config.nli_batch_size]
-            tokens = self.tokenizer([p[0] for p in batch], [p[1] for p in batch], padding=True,
-                                    truncation="longest_first", max_length=self.config.nli_max_length,
-                                    return_tensors="pt", verbose=False).to(self.device)
-            with self.torch.inference_mode():
-                probabilities = self.model(**tokens).logits.float().softmax(dim=-1).cpu().numpy()
-            result.extend(probabilities[:, [self.labels[k] for k in ("contradiction", "entailment", "neutral")]])
-        return np.asarray(result, dtype=float).reshape(-1, 3)
+NUMBER_WORDS = dict(zip(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(),
+    map(str, range(21))))
 
 
-def discover_conflicts(documents, vectors, nli, config):
-    size = len(documents)
-    contradiction, entailment = np.zeros((size, size)), np.eye(size)
-    similarity = vectors @ vectors.T
-    pairs = list(combinations(range(size), 2))
-    texts = [f"{d['title']}\n{d['text']}" for d in documents]
-    ordered = [(texts[a], texts[b]) for i, j in pairs for a, b in ((i, j), (j, i))]
-    if ordered:
-        probabilities = nli.predict(ordered)
-        for k, (i, j) in enumerate(pairs):
-            contra, ent, _ = (probabilities[2*k] + probabilities[2*k+1]) / 2
-            contradiction[i, j] = contradiction[j, i] = contra
-            entailment[i, j] = entailment[j, i] = ent
-    conflicts = [(i, j) for i, j in pairs if similarity[i, j] >= config.alignment_threshold
-                 and contradiction[i, j] >= config.contradiction_threshold]
-    conflicts.sort(key=lambda p: (-contradiction[p], p))
-    trace = [{"evidence_ids": [documents[i]["id"], documents[j]["id"]],
-              "similarity": float(similarity[i, j]), "contradiction": float(contradiction[i, j]),
-              "entailment": float(entailment[i, j]), "conflict": (i, j) in conflicts}
-             for i, j in pairs]
-    return contradiction, entailment, conflicts, trace
+def answer_signature(text):
+    """A high cosine alone cannot equate different quantities or opposite polarity."""
+    words = answer_key(text).split()
+    numbers = tuple(NUMBER_WORDS.get(w, w) for w in words if w in NUMBER_WORDS or re.search(r"\d", w))
+    negative = bool(re.search(r"\b(?:no|not|never|neither|without)\b|n['’]t\b", text.casefold()))
+    return numbers, negative
 
 
-def reliability_weights(documents, contradiction, entailment):
-    """Smoothed semantic consensus; optional explicit source_reliability multiplies it."""
-    support = entailment.sum(axis=1) - np.diag(entailment)
-    opposition = contradiction.sum(axis=1)
-    weights = (1 + support) / (1 + support + opposition)
-    for i, doc in enumerate(documents):
-        source = doc.get("source_reliability", 1.0)
-        if not isinstance(source, (int, float)) or not 0 < source <= 1:
-            raise ValueError(f"Invalid source_reliability for {doc['id']}")
-        weights[i] *= source
+def cluster_claims(claims, vectors, threshold):
+    """Stable complete-link clusters; every embedded match must pass the threshold.
+
+    Exact normalized answers always match. Numeric/polarity signatures guard the
+    cosine path against merging e.g. 'four minutes' and 'three minutes'.
+    """
+    keys = [answer_key(c["answer"]) for c in claims]
+    signatures = [answer_signature(c["answer"]) for c in claims]
+    clusters, labels = [], np.empty(len(claims), dtype=int)
+    for i in range(len(claims)):
+        for label, members in enumerate(clusters):
+            if all(keys[i] == keys[j] or (signatures[i] == signatures[j]
+                   and float(vectors[i] @ vectors[j]) >= threshold) for j in members):
+                members.append(i)
+                labels[i] = label
+                break
+        else:
+            labels[i] = len(clusters)
+            clusters.append([i])
+    return clusters, labels
+
+
+def smoothed_weights(claims, clusters):
+    """Share passage mass across its claims, then log-smooth each answer cluster.
+
+    raw(u) = sigmoid(cosine_relevance) * source_prior / claims_in_passage
+    W_y = log2(1 + sum(raw(u) for u in y)); distribute W_y in raw proportions.
+    Missing source priors explicitly mean 1.0, not independently verified truth.
+    """
+    counts = Counter(c["source_id"] for c in claims)
+    raw = np.empty(len(claims), dtype=float)
+    for i, claim in enumerate(claims):
+        prior = claim.get("source_reliability", 1.0)
+        relevance = claim["retrieval_score"]
+        if not math.isfinite(prior) or not 0 < prior <= 1:
+            raise ValueError(f"Invalid source_reliability for {claim['id']}")
+        if not math.isfinite(relevance) or not -1.000001 <= relevance <= 1.000001:
+            raise ValueError(f"Invalid cosine retrieval_score for {claim['id']}")
+        raw[i] = prior / (1 + math.exp(-relevance)) / counts[claim["source_id"]]
+    weights = np.zeros(len(claims), dtype=float)
+    for indices in clusters:
+        mass = float(raw[indices].sum())
+        weights[indices] = raw[indices] * math.log2(1 + mass) / mass
     return weights

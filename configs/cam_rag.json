@@ -1,14 +1,13 @@
 {
-  "nli_model": "cross-encoder/nli-deberta-v3-base",
-  "nli_revision": "00259490157750c3fb567a3570e0fcc827e0cee0",
-  "nli_batch_size": 8,
-  "nli_max_length": 512,
-  "alignment_threshold": 0.5,
-  "contradiction_threshold": 0.7,
-  "max_abduction_pairs": 8,
+  "claim_batch_size": 5,
+  "claim_max_answers": 3,
+  "claim_max_tokens": 4096,
+  "soft_assignment_margin": 0.03,
+  "cluster_sim_threshold": 0.85,
+  "max_cluster_pairs": 6,
   "mdl_lambda": 0.1,
   "max_depth": 2,
   "noise_weight_margin": 0.1,
   "abduction_max_tokens": 768,
-  "generation_max_tokens": 1024
+  "generation_max_tokens": 2048
 }

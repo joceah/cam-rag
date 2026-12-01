@@ -1,15 +1,26 @@
-"""Condition-tree routing and generation confined to each selected leaf."""
+"""Condition-tree routing and one ordinary-JSON generation call."""
+
+import json
 
 import numpy as np
 
 from cam_rag.method.splitting import leaves
-from cam_rag.structured import prediction_schema
+from cam_rag.prompts import build_prompt
+
+
+def binding_context(example):
+    context = example.get("query_context", {})
+    return " ".join(str(context[k]) for k in ("scenario", "date", "location") if context.get(k))
+
+
+def strict_degeneration(nodes):
+    # Pass the full tree's leaves, not the routed subset. The unsplit root has no path.
+    return len(nodes) == 1 and not nodes[0]["conditions"]
 
 
 def route(tree, example, encode_conditions):
     nodes = leaves(tree)
-    context = example.get("query_context", {})
-    explicit = " ".join(str(context[k]) for k in ("scenario", "date", "location") if context.get(k))
+    explicit = binding_context(example)
     if not explicit or len(nodes) == 1:
         return nodes, {"mode": "all_branches" if not explicit else "single_leaf", "context": explicit}
     vectors = encode_conditions([explicit, *[" AND ".join(n["conditions"]) for n in nodes]])
@@ -20,42 +31,23 @@ def route(tree, example, encode_conditions):
                             "selected": nodes[chosen]["id"]}
 
 
-def leaf_prompt(example, documents, path):
-    fragments = "\n\n".join(f"Fragment {i+1} - {d['title']}:\n{d['text']}" for i, d in enumerate(documents))
-    prompt = (f"Question: {example['query']}\nBinding branch conditions: "
-              + (" AND ".join(path) if path else "No additional condition")
-              + f"\nSource fragments for this branch only:\n{fragments}\n\n"
-                "Use only these sources and conditions. Return one JSON object, no prose. "
-                "Keep answers short, cite Fragment X labels, and do not invent new conditions. ")
-    if example["dataset"] == "faitheval":
-        if example["task"] == "unanswerable":
-            prompt += "If the context does not answer the question, answer exactly 'unknown'. "
-        elif example["task"] == "inconsistent":
-            prompt += "If the sources conflict or give multiple incompatible answers, answer exactly 'conflict'. "
-        else:
-            prompt += "Follow the sources even against world knowledge. Return the supported option label or exact answer. "
-    elif example["dataset"] == "conditionalqa":
-        prompt += ("Answer yes/no or use a short extractive answer for the supplied scenario. "
-                   "Identify source clauses for the applicable conditions using condition_citations. "
-                   "Return an empty answers list if unsupported. ")
-    elif example["dataset"] == "situatedqa":
-        prompt += "The question's date or location is binding. Return one short answer, or an empty answer string if unsupported. "
-    else:
-        prompt += "List the short answers supported within this branch; return an empty list if unsupported. "
-    schema = prediction_schema(example["dataset"], "flat", len(documents))
-    prompt += "Output fields: " + ", ".join(schema["properties"]) + "."
-    return prompt, schema
-
-
-def aggregate(branches, example):
-    answers = [answer for branch in branches for answer in branch["prediction"]["answers"]]
-    finals = [branch["prediction"]["final_answer"].strip() for branch in branches]
-    unique = {value.casefold() for value in finals}
-    if len(unique) == 1 and finals:
-        final = finals[0]
-    elif example["dataset"] == "faitheval" and example["task"] == "inconsistent":
-        final = "conflict"
-    else:
-        # Underspecified, disagreeing branches stay conditional; do not guess a global answer.
-        final = ""
-    return {"answers": answers, "final_answer": final, "parse_error": None}
+def tree_prompt(example, documents, branches):
+    prompt = build_prompt(example, documents, "condition_first")
+    if strict_degeneration(branches):
+        return prompt
+    explicit = binding_context(example)
+    if explicit:
+        prompt += "\nBinding question context: " + explicit + "\n"
+    labels = {doc["id"]: f"Fragment {i+1}" for i, doc in enumerate(documents)}
+    paths = [{"branch": branch["node_id"], "conditions": branch["conditions"],
+              "fragments": [labels[key] for key in branch["evidence_ids"]],
+              "support_spans": [{"fragment": labels[c["source_id"]], "quote": c["quote"]}
+                                for c in branch["claims"]]} for branch in branches]
+    return (prompt + "\n\nCondition tree (paths and assigned fragments):\n"
+            + json.dumps(paths, ensure_ascii=False, indent=2)
+            + "\nUse this tree to organize the supplied evidence, not as additional factual evidence. "
+              "Generate all answers together using the output format above. "
+              "Bind each answer to its path and supporting spans; ignore other scopes in shared passages. "
+              "Merge paths that describe the same interpretation or jointly answer the question. "
+              "Do not force one answer per path or copy unsupported conditions. "
+              "Cover all source-supported interpretations relevant to the original question.\n")
