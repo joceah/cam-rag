@@ -42,7 +42,7 @@
   "cam_config": "configs/cam_rag.json",
   "llm_final_max_tokens": 2048,
   "workers": 2,
-  "baselines_scope_note": "V2 core with existing Dense/MMR/Condition-First baselines; Chain-of-Note/Astute/TruthfulRAG are not implemented.",
+  "baselines_scope_note": "This stress protocol runs Dense/MMR/Condition-First only. Chain-of-Note, Astute RAG and FaithfulRAG are available via cam_rag.run but are not included in this protocol.",
   "construction_version": "source-atom-literal-denial-v3",
   "quality_rule": "Exact source-grounded statement plus canonical logical denial; Qwen checks anchor/echo faithfulness and target relevance, not a truth oracle.",
   "fabrication_style": "literal denial of one source-grounded query-relevant atom; not a broad natural fabricated-fact benchmark",

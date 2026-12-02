@@ -126,7 +126,15 @@ bash scripts/run_cam_rag.sh --api-key-env MODEL_API_KEY \
 # 同一最终生成预算的现有三基线；默认 2048 tokens，与 V2 默认配置一致。
 bash scripts/run_baselines.sh --api-key-env MODEL_API_KEY \
   --max-tokens 2048 --output-dir results/baselines-v2 --device cpu
+
+# 五项基线（CoN prompting、Astute RAG、FaithfulRAG 的方法与资源准备见下方链接）。
+bash scripts/run_baselines.sh \
+  --methods flat mmr chain_of_note astute_rag faithful_rag \
+  --baseline-config configs/baselines.json --api-key-env MODEL_API_KEY \
+  --max-tokens 2048 --output-dir results/five-baselines --device cpu
 ```
+
+[基线方法、论文/官方代码依据与复现边界](docs/baselines.md)说明三项新增方法的阶段、显式参数和成本统计。FaithfulRAG 另需准备 NLTK `punkt_tab`，并加载固定版本 MiniLM 对齐模型；多阶段 `--prepare-only` 只生成初始请求。
 
 默认输入仅为 CondAmbigQA、ConditionalQA dev、FaithEval-Inconsistent。Counterfactual、Unanswerable、SituatedQA 的读取和评分能力保留，可通过 `--input` 显式指定，不作为 V2 默认主线。`--prepare-only` 仅适用于基线，仍会运行本地检索；不是本轮执行的检查。GPU、代理、服务地址和密钥均通过显式参数或环境变量指定，不硬编码个人运行时。
 

@@ -9,6 +9,7 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
+from cam_rag.baselines import PAPER_BASELINES
 from cam_rag.client import ChatClient
 from cam_rag.evaluate import score
 from cam_rag.run import read_examples, write_summary
@@ -30,8 +31,8 @@ def main():
     if min(args.workers, args.max_tokens, args.max_attempts) < 1:
         parser.error("Workers, token budget and attempt count must be positive")
     source_config = json.loads((args.source_dir / "run.json").read_text(encoding="utf-8"))
-    if "cam_rag" in source_config["methods"]:
-        parser.error("This recovery command accepts baseline runs; CAM-RAG stage failures need a method rerun")
+    if set(source_config["methods"]) & {"cam_rag", *PAPER_BASELINES}:
+        parser.error("Recovery accepts single-call baselines only; staged methods and Chain-of-Note need a method rerun")
     examples = {r["id"]: r for r in read_examples([Path(p) for p in source_config["input"]], source_config["limit"], {})}
     key_value = os.environ[args.api_key_env]
     client = ChatClient(source_config["base_url"], source_config["model"], key_value,

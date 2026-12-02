@@ -11,6 +11,9 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import asdict
 from pathlib import Path
 
+from cam_rag.baselines import PAPER_BASELINES, PROTOCOL_VERSION
+from cam_rag.baselines.config import BaselineConfig
+from cam_rag.baselines.pipeline import PaperBaselinePipeline
 from cam_rag.client import ChatClient, TRUNCATION_RETRY_POLICY
 from cam_rag.evaluate import score, summarize
 from cam_rag.prompts import build_prompt
@@ -18,7 +21,8 @@ from cam_rag.retrieval import DEFAULT_MODEL, DenseRetriever
 from cam_rag.structured import parse_structured
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINES = ("flat", "mmr", "condition_first")
+DEFAULT_BASELINES = ("flat", "mmr", "condition_first")
+BASELINES = (*DEFAULT_BASELINES, *PAPER_BASELINES)
 METHODS = (*BASELINES, "cam_rag")
 
 
@@ -76,7 +80,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, nargs="+", required=True, help="Normalized JSONL files")
     parser.add_argument("--output-dir", type=Path, required=True, help="New run directory; existing artifacts are never overwritten")
-    parser.add_argument("--methods", nargs="+", choices=METHODS, default=list(BASELINES))
+    parser.add_argument("--methods", nargs="+", choices=METHODS, default=list(DEFAULT_BASELINES))
+    parser.add_argument("--baseline-config", type=Path, default=ROOT / "configs/baselines.json",
+                        help="Explicit stage budgets and alignment parameters for paper baselines")
     parser.add_argument("--cam-config", type=Path, help="Explicit CAM-RAG JSON configuration")
     parser.add_argument("--cam-replay", type=Path, help="Reuse identical successful stage requests from a previous CAM-RAG run")
     parser.add_argument("--limit", type=int, help="First N native records per input file, for smoke runs only")
@@ -121,6 +127,10 @@ def main():
         cam_settings = CamConfig.load(args.cam_config)
     if not 1 <= args.top_k <= args.pool_size or not 0 <= args.mmr_lambda <= 1:
         parser.error("Require 1 <= top-k <= pool-size and 0 <= mmr-lambda <= 1")
+    if args.max_tokens < 1:
+        parser.error("--max-tokens must be positive")
+    baseline_settings = (BaselineConfig.load(args.baseline_config)
+                         if any(m in PAPER_BASELINES for m in args.methods) else None)
     api_key = None
     if not args.prepare_only:
         if not args.base_url or not args.model:
@@ -148,6 +158,13 @@ def main():
     retriever = DenseRetriever(args.embedding_model, args.embedding_revision, args.device)
     client = None if args.prepare_only else ChatClient(args.base_url, args.model, api_key, args.timeout, args.proxy, args.connection_retries, args.connect_timeout,
                                                      disable_thinking=args.disable_thinking)
+    paper_pipeline = None
+    if baseline_settings is not None:
+        aligner = None
+        if "faithful_rag" in args.methods and client is not None:
+            from cam_rag.baselines.faithful import FaithfulAligner
+            aligner = FaithfulAligner(baseline_settings, args.device)
+        paper_pipeline = PaperBaselinePipeline(client, baseline_settings, aligner)
     replay = {}
     if args.cam_replay:
         if cam_settings is None:
@@ -168,6 +185,11 @@ def main():
         from cam_rag.method.pipeline import CamPipeline
         cam_pipeline = CamPipeline(retriever, client, cam_settings, args.top_k, args.pool_size)
     config = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
+    if baseline_settings is not None:
+        config["baseline_settings"] = asdict(baseline_settings)
+        config["baseline_protocol_version"] = PROTOCOL_VERSION
+    else:
+        config.pop("baseline_config")
     config["input"] = [str(p) for p in args.input]
     if selected_ids is not None:
         config["selected_ids"] = sorted(selected_ids)
@@ -250,13 +272,22 @@ def main():
                 if method == "cam_rag":
                     row.update(cam_pipeline.run(example, replay.get(example["id"])))
                     row["metrics"] = score(example, row["prediction"])
+                elif method in PAPER_BASELINES:
+                    row.update({"evidence_ids": [d["id"] for d in documents],
+                                "retrieval_scores": [d["retrieval_score"] for d in documents],
+                                "retrieval_ms": retrieval_ms})
+                    if client is None:
+                        row.update(paper_pipeline.prepare(example, method, documents, args.max_tokens))
+                    else:
+                        row.update(paper_pipeline.run(example, method, documents, args.max_tokens))
+                        row["metrics"] = score(example, row["prediction"])
                 else:
                     prompt = build_prompt(example, documents, method)
                     row.update({"evidence_ids": [d["id"] for d in documents],
                             "embedding_device": args.device,
                             "retrieval_scores": [d["retrieval_score"] for d in documents],
                             "retrieval_ms": retrieval_ms, "prompt": prompt})
-                if client is not None and method != "cam_rag":
+                if client is not None and method in DEFAULT_BASELINES:
                     start = time.perf_counter()
                     response = client.generate(prompt, args.max_tokens)
                     row.update({"raw_response": response["text"], "usage": response["usage"],
@@ -289,6 +320,7 @@ def main():
                 need_baseline = any(m in BASELINES for m in missing)
                 rankings = (retriever.rank(example["query"], example["evidence"], args.top_k, args.pool_size, args.mmr_lambda)
                             if need_baseline and example["evidence"] else dict.fromkeys(BASELINES, []))
+                rankings.update({m: rankings["flat"] for m in PAPER_BASELINES})
                 retrieval_ms = 1000 * (time.perf_counter() - start)
                 for method in missing:
                     if method == "cam_rag" and args.workers == 1:
