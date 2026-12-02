@@ -10,7 +10,8 @@ TRUNCATION_RETRY_POLICY = "length-retry-once-frequency-penalty-0.2-v1"
 
 
 class ChatClient:
-    def __init__(self, base_url, model, api_key=None, timeout=120, proxy=None, connection_retries=0, connect_timeout=10):
+    def __init__(self, base_url, model, api_key=None, timeout=120, proxy=None, connection_retries=0, connect_timeout=10,
+                 disable_thinking=False):
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self.api_key = api_key
@@ -18,6 +19,7 @@ class ChatClient:
         self.connection_retries = connection_retries
         self.connect_timeout = connect_timeout
         self.proxy = proxy
+        self.disable_thinking = disable_thinking
         self.sessions = threading.local()
 
     def generate(self, prompt, max_tokens=1024, json_schema=None):
@@ -25,6 +27,8 @@ class ChatClient:
             {"role": "system", "content": "You are an AI assistant who answers questions based on given context."},
             {"role": "user", "content": prompt},
         ], "temperature": 0, "max_tokens": max_tokens, "stream": False}
+        if self.disable_thinking:
+            body["chat_template_kwargs"] = {"enable_thinking": False}
         if json_schema is not None:
             body["response_format"] = {"type": "json_schema", "json_schema": {
                 "name": "cam_rag_output", "strict": True, "schema": json_schema}}

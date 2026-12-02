@@ -93,6 +93,7 @@ def main():
     parser.add_argument("--prepare-only", action="store_true", help="Run real retrieval and save prompts without contacting an LLM")
     parser.add_argument("--base-url", default=os.environ.get("CAM_RAG_BASE_URL"), help="OpenAI-compatible API base URL, including /v1 when needed")
     parser.add_argument("--model", default=os.environ.get("CAM_RAG_MODEL"))
+    parser.add_argument("--disable-thinking", action="store_true", help="Send chat_template_kwargs.enable_thinking=false to a compatible server for all methods")
     auth = parser.add_mutually_exclusive_group()
     auth.add_argument("--api-key-env", help="Name of the environment variable containing the API key")
     auth.add_argument("--no-auth", action="store_true", help="Explicitly use an endpoint without authentication")
@@ -145,7 +146,8 @@ def main():
     if not count:
         parser.error("No input examples")
     retriever = DenseRetriever(args.embedding_model, args.embedding_revision, args.device)
-    client = None if args.prepare_only else ChatClient(args.base_url, args.model, api_key, args.timeout, args.proxy, args.connection_retries, args.connect_timeout)
+    client = None if args.prepare_only else ChatClient(args.base_url, args.model, api_key, args.timeout, args.proxy, args.connection_retries, args.connect_timeout,
+                                                     disable_thinking=args.disable_thinking)
     replay = {}
     if args.cam_replay:
         if cam_settings is None:
@@ -153,6 +155,8 @@ def main():
         prior = json.loads((args.cam_replay / "run.json").read_text(encoding="utf-8"))
         if prior["model"] != args.model or prior["base_url"] != args.base_url:
             parser.error("--cam-replay model and endpoint must match")
+        if prior.get("disable_thinking", False) != args.disable_thinking:
+            parser.error("--cam-replay thinking mode must match")
         if prior.get("cam_method_version") != "v2":
             parser.error("--cam-replay requires a V2 run; v1 results cannot be resumed or replayed as V2")
         if prior.get("client_retry_policy") != TRUNCATION_RETRY_POLICY:
@@ -194,7 +198,8 @@ def main():
     if args.resume:
         previous = json.loads((args.output_dir / "run.json").read_text(encoding="utf-8"))
         # Device and concurrency change execution speed, not the model or prompt budget.
-        differences = [k for k, v in config.items() if k not in ("resume", "device", "workers", "connection_retries", "timeout", "connect_timeout") and previous.get(k) != v]
+        differences = [k for k, v in config.items() if k not in ("resume", "device", "workers", "connection_retries", "timeout", "connect_timeout")
+                       and (previous.get(k, False) if k == "disable_thinking" else previous.get(k)) != v]
         if differences:
             parser.error(f"Resume parameters differ: {', '.join(differences)}")
         with (args.output_dir / filename).open(encoding="utf-8") as source:

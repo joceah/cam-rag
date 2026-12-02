@@ -51,6 +51,16 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(result["finish_reason"], "length")
         self.assertEqual(result["usage"]["completion_tokens"], 10)
 
+    def test_disable_thinking_applies_to_original_and_retry_requests(self):
+        client = ChatClient("http://127.0.0.1:18524/v1", "Qwen/Qwen3-8B", disable_thinking=True)
+        session = client.sessions.client = Mock()
+        session.post.side_effect = [self.response(self.truncated, "length"),
+                                    self.response(self.stopped, "stop")]
+        result = client.generate("unchanged prompt", 2048)
+        self.assertEqual(result["request_count"], 2)
+        for call in session.post.call_args_list:
+            self.assertEqual(call.kwargs["json"]["chat_template_kwargs"], {"enable_thinking": False})
+
     def test_normal_stop_does_not_retry(self):
         client = ChatClient("http://127.0.0.1:18523/v1", "offline-fixture")
         session = client.sessions.client = Mock()
