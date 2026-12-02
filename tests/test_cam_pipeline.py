@@ -5,6 +5,7 @@ These check orchestration, not embedding quality or LLM accuracy.
 
 import json
 import unittest
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -36,8 +37,10 @@ class ScriptedClient:
 
     def generate(self, prompt, max_tokens, json_schema=None):
         self.calls.append({"prompt": prompt, "schema": json_schema, "max_tokens": max_tokens})
-        return {"text": json.dumps(next(self.outputs)), "finish_reason": "stop",
-                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}
+        attempt = {"text": json.dumps(next(self.outputs)), "finish_reason": "stop",
+                   "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+                   "frequency_penalty": 0.0}
+        return {**attempt, "request_count": 1, "attempts": [attempt]}
 
 
 class CamPipelineTests(unittest.TestCase):
@@ -55,11 +58,13 @@ class CamPipelineTests(unittest.TestCase):
             ("three minutes", "A ranked match lasts three minutes."))]}
 
     def attribution(self, relation="Conditional"):
-        return {"is_conflict": True, "relation": relation,
-                "condition_a": "in casual mode" if relation == "Conditional" else "",
-                "condition_b": "in ranked mode" if relation == "Conditional" else "",
-                "quote_a": QUOTE, "quote_b": QUOTE, "date_a": "", "date_b": "",
-                "reason": "Offline protocol fixture, not a model prediction."}
+        return {"clusters": [
+                    {"cluster_id": "Y1", "condition": "in casual mode" if relation == "Conditional" else "",
+                     "quote": QUOTE, "date": ""},
+                    {"cluster_id": "Y2", "condition": "in ranked mode" if relation == "Conditional" else "",
+                     "quote": QUOTE, "date": ""}],
+                "relations": [{"a": "Y1", "b": "Y2", "is_conflict": True, "relation": relation,
+                               "reason": "Offline fixture."}]}
 
     def test_one_cluster_pair_two_shared_passage_leaves_one_final_call(self):
         retriever = OfflineRetriever([self.doc])
@@ -148,20 +153,41 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual(result["cam_trace"]["rejected_claims"], [])
         self.assertEqual(result["cam_trace"]["claims"][0]["quote"], QUOTE)
 
+    def test_http_retry_counts_are_not_reduced_to_stage_count(self):
+        extraction = self.extraction()
+        extraction["F2"] = extraction["F2"][:1]
+        client = ScriptedClient([extraction, {"conditions": []}])
+        generate = client.generate
+        def generate_with_retry(prompt, max_tokens, json_schema=None):
+            result = generate(prompt, max_tokens, json_schema)
+            if len(client.calls) == 2:
+                result["request_count"] = 2
+                result["usage"] = {"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30}
+                result["attempts"] = [{**result["attempts"][0], "finish_reason": "length"},
+                                      {**result["attempts"][0], "frequency_penalty": .2}]
+            return result
+        client.generate = generate_with_retry
+        result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 1, 20).run(self.example)
+        self.assertEqual(result["cam_trace"]["stage_requests"], 2)
+        self.assertEqual(result["llm_calls"], 3)
+        self.assertEqual(result["truncation_retries"], 1)
+        self.assertEqual(result["usage"]["total_tokens"], 45)
+
     def test_bad_abduction_request_output_does_not_abort_generation(self):
-        long_quote = {**self.attribution(), "quote_a": QUOTE * 5}
+        long_quote = self.attribution()
+        long_quote["clusters"][0]["quote"] = QUOTE * 5
         for invalid in (long_quote, "not an attribution object"):
             with self.subTest(invalid_type=type(invalid).__name__):
                 client = ScriptedClient([self.extraction(), invalid, {"conditions": []}])
                 result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 1, 20).run(self.example)
                 trace = result["cam_trace"]
                 self.assertEqual(trace["status"], "complete")
-                self.assertEqual(len(trace["rejected_attributions"]), 1)
-                self.assertIn("invalid structured output", trace["rejected_attributions"][0]["reason"])
-                self.assertIsNone(trace["rejected_attributions"][0]["proposal"])
+                self.assertGreaterEqual(len(trace["rejected_attributions"]), 1)
+                reasons = [v["reason"] for v in trace["rejected_attributions"]]
+                self.assertTrue(any("too long" in v or "invalid structured output" in v for v in reasons))
                 self.assertEqual(trace["calls"][-1]["stage"], "tree_generation")
 
-    def test_cluster_pairs_rank_total_mass_before_six_pair_cutoff(self):
+    def test_top_four_clusters_use_total_mass_in_one_joint_call(self):
         # Native passages with scripted numeric answers create five clusters;
         # the last two each have two members, so representative mass is misleading.
         docs = [{**d, "source_reliability": prior} for d, prior in zip(
@@ -169,17 +195,21 @@ class CamPipelineTests(unittest.TestCase):
         extraction = {d["id"]: [{"answer": answer, "statement": d["text"][:100],
                                  "quote": d["text"][:100]}]
                       for d, answer in zip(docs, ("1", "2", "3", "4", "4", "5", "5"))}
-        rejected = {"is_conflict": False, "relation": "Noise", "condition_a": "", "condition_b": "",
-                    "quote_a": "", "quote_b": "", "date_a": "", "date_b": "",
-                    "reason": "Scripted ordering check only."}
-        client = ScriptedClient([extraction, *[dict(rejected) for _ in range(6)], {"conditions": []}])
+        selected = ("Y4", "Y5", "Y3", "Y2")
+        joint = {"clusters": [{"cluster_id": key, "condition": "", "quote": "", "date": ""}
+                               for key in selected],
+                 "relations": [{"a": a, "b": b, "is_conflict": False, "relation": "Noise",
+                                "reason": "Scripted ordering check."} for a, b in combinations(selected, 2)]}
+        client = ScriptedClient([extraction, joint, {"conditions": []}])
         result = CamPipeline(OfflineRetriever(docs), client, CamConfig(claim_batch_size=7), 5, 20).run(self.example)
         trace = result["cam_trace"]
         self.assertEqual(trace["status"], "complete")
         self.assertEqual(trace["conflict_pairs_total"], 10)
-        self.assertEqual([c["stage"] for c in trace["calls"] if c["stage"].startswith("abduction:")],
-                         ["abduction:" + pair for pair in
-                          ("Y4,Y5", "Y3,Y4", "Y3,Y5", "Y2,Y4", "Y2,Y5", "Y1,Y4")])
+        self.assertEqual(trace["abduction_cluster_ids"], list(selected))
+        self.assertEqual([c["stage"] for c in trace["calls"]],
+                         ["answer_extraction:0", "joint_abduction", "tree_generation"])
+        self.assertEqual(len(trace["attributions"]), 6)
+        self.assertEqual(len(trace["claims"]), 7)
         self.assertGreater(trace["answer_clusters"][3]["weight"], trace["answer_clusters"][2]["weight"])
         self.assertLess(trace["reliability"]["C4"], trace["reliability"]["C3"])
 

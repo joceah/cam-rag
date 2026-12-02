@@ -49,7 +49,7 @@ def report(examples_path, prediction_paths, output_dir, judge_path=None):
                         "output_branches": len(row["prediction"]["answers"]),
                         "reference_branches": len(example["references"]),
                         "tree_leaves": len(leaves(t["tree"])) if t and "tree" in t else None,
-                        "logical_calls": t["logical_llm_calls"] if t else 1,
+                        "logical_calls": t["logical_llm_calls"] if t else row.get("llm_calls", 1),
                         "logical_tokens": (t["logical_usage"] if t else row["usage"])["total_tokens"],
                         **citation_stats(row, example)}
                 groups[(item["dataset"], item["track"], item["target_eta"], item["method"])].append(item)

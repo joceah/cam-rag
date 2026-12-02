@@ -7,7 +7,9 @@ from itertools import combinations
 
 from jsonschema import ValidationError, validate
 
-from cam_rag.method.abduction import ABDUCTION_SCHEMA, abduction_prompt, arbitrate, validate_attribution
+from cam_rag.client import TRUNCATION_RETRY_POLICY
+from cam_rag.method.abduction import (JOINT_ABDUCTION_SCHEMA, joint_abduction_prompt,
+                                      arbitrate, validate_joint_abduction)
 from cam_rag.method.claims import claim_prompt, claim_schema, materialize_claims
 from cam_rag.method.config import StageOutputError
 from cam_rag.method.conflicts import cluster_claims, smoothed_weights
@@ -30,12 +32,15 @@ class CamPipeline:
     def run(self, example, replay=None):
         if replay is not None and replay.get("method_version") != "v2":
             raise ValueError("CAM-RAG V2 replay requires a V2 trace")
+        if replay is not None and replay.get("client_retry_policy") != TRUNCATION_RETRY_POLICY:
+            raise ValueError("Replay requires the same truncated-response retry policy")
         started = time.perf_counter()
         with self.local_inference_lock:
             retrieval_start = time.perf_counter()
             documents, _ = self.retriever.candidate_pool(example["query"], example["evidence"], self.pool_size)
             retrieval_ms = 1000 * (time.perf_counter() - retrieval_start)
-        trace = {"method_version": "v2", "candidate_ids": [d["id"] for d in documents],
+        trace = {"method_version": "v2", "client_retry_policy": TRUNCATION_RETRY_POLICY,
+                 "candidate_ids": [d["id"] for d in documents],
                  "calls": [], "branches": [], "rejected_claims": []}
         selected = []
 
@@ -88,26 +93,28 @@ class CamPipeline:
                 for y, indices in enumerate(clusters)]
             conflicts = list(combinations(range(len(clusters)), 2))
             cluster_weights = [cluster["weight"] for cluster in trace["answer_clusters"]]
-            # Sort cluster totals, not representative-claim weights; preserve pair order on ties.
-            conflicts.sort(key=lambda pair: -(cluster_weights[pair[0]] + cluster_weights[pair[1]]))
+            ranked = sorted(range(len(clusters)), key=lambda y: -cluster_weights[y])
+            selected_clusters = [{"cluster_id": f"Y{y+1}", "claim_index": representatives[y],
+                                  "weight": cluster_weights[y]}
+                                 for y in ranked[:self.config.abduction_top_clusters]]
+            trace["abduction_cluster_ids"] = [v["cluster_id"] for v in selected_clusters]
             trace.update(conflict_pairs_total=len(conflicts),
                          discovery="complete-link-answer-clusters-with-numeric-polarity-guards-v2",
                          reliability={c["id"]: float(w) for c, w in zip(claims, weights)},
                          abduction_skipped=len(clusters) <= 1, rejected_attributions=[])
             attributions = []
             trace["attributions"] = attributions
-            for a, b in conflicts[:self.config.max_cluster_pairs]:
-                pair = (representatives[a], representatives[b])
+            if len(selected_clusters) > 1:
                 data = None
                 try:
-                    data, _ = request(f"abduction:Y{a+1},Y{b+1}",
-                                      abduction_prompt(example["query"], claims[pair[0]], claims[pair[1]]),
-                                      self.config.abduction_max_tokens, validation_schema=ABDUCTION_SCHEMA)
-                    attribution = validate_attribution(data, pair, claims)
+                    data, _ = request("joint_abduction", joint_abduction_prompt(example["query"], selected_clusters, claims),
+                                      self.config.abduction_max_tokens, validation_schema=JOINT_ABDUCTION_SCHEMA)
                 except StageOutputError as error:
-                    trace["rejected_attributions"].append({"pair": list(pair), "proposal": data, "reason": str(error)})
-                    continue
-                attributions.append({**attribution, "cluster_pair": [f"Y{a+1}", f"Y{b+1}"]})
+                    trace["rejected_attributions"].append({"kind": "joint_output", "proposal": data, "reason": str(error)})
+                else:
+                    accepted, rejected = validate_joint_abduction(data, selected_clusters, claims)
+                    attributions.extend(accepted)
+                    trace["rejected_attributions"].extend(rejected)
             active, excluded = arbitrate(attributions, weights, clusters, self.config.noise_weight_margin,
                                          claims, example.get("query_context", {}).get("date"))
             trace["excluded"] = [{**r, "claim_id": claims[r["index"]]["id"],
@@ -165,12 +172,17 @@ class CamPipeline:
         trace["logical_usage"] = {key: sum(c["response"]["usage"].get(key, 0) for c in trace["calls"])
                                   for key in usage}
         trace["total_ms"] = 1000 * (time.perf_counter() - started)
-        trace["logical_llm_calls"] = len(trace["calls"])
-        trace["llm_calls"] = sum(not c["reused"] for c in trace["calls"])
+        trace["logical_stage_requests"] = len(trace["calls"])
+        trace["stage_requests"] = sum(not c["reused"] for c in trace["calls"])
+        trace["logical_llm_calls"] = sum(c["response"]["request_count"] for c in trace["calls"])
+        trace["llm_calls"] = sum(c["response"]["request_count"] for c in trace["calls"] if not c["reused"])
+        trace["logical_truncation_retries"] = trace["logical_llm_calls"] - trace["logical_stage_requests"]
+        trace["truncation_retries"] = trace["llm_calls"] - trace["stage_requests"]
         return {"evidence_ids": [d["id"] for d in selected],
                 "retrieval_scores": [d["retrieval_score"] for d in selected], "retrieval_ms": retrieval_ms,
                 "prompt": "\n\n".join(c["prompt"] for c in trace["calls"]),
                 "raw_response": json.dumps([{ "stage": c["stage"], "text": c["response"]["text"]} for c in trace["calls"]], ensure_ascii=False),
-                "usage": usage, "finish_reason": "length" if any(c["response"]["finish_reason"] == "length" for c in trace["calls"]) else "stop",
+                "usage": usage, "llm_calls": trace["llm_calls"], "truncation_retries": trace["truncation_retries"],
+                "finish_reason": "length" if any(c["response"]["finish_reason"] == "length" for c in trace["calls"]) else "stop",
                 "generation_ms": sum(c["latency_ms"] for c in trace["calls"]), "prediction": prediction,
                 "cam_trace": trace}

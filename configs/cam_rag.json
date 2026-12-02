@@ -1,10 +1,10 @@
 {
-  "claim_batch_size": 5,
+  "claim_batch_size": 10,
   "claim_max_answers": 3,
   "claim_max_tokens": 4096,
   "soft_assignment_margin": 0.03,
   "cluster_sim_threshold": 0.85,
-  "max_cluster_pairs": 6,
+  "abduction_top_clusters": 4,
   "mdl_lambda": 0.1,
   "max_depth": 2,
   "noise_weight_margin": 0.1,

@@ -7,7 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
-from cam_rag.method.abduction import ABDUCTION_SCHEMA, arbitrate, date_interval, validate_attribution
+from cam_rag.method.abduction import (ABDUCTION_SCHEMA, arbitrate, date_interval,
+                                      validate_attribution, validate_joint_abduction)
 from cam_rag.method.config import CamConfig, StageOutputError
 from cam_rag.method.claims import claim_schema, materialize_claims
 from cam_rag.method.conflicts import answer_key, cluster_claims, smoothed_weights
@@ -225,6 +226,22 @@ class CamMethodTests(unittest.TestCase):
                     quote_b=docs[1]["text"][:80])
         with self.assertRaisesRegex(StageOutputError, "Source labels"):
             validate_attribution(item, (0, 1), docs)
+
+    def test_invalid_joint_cluster_preserves_other_valid_relation(self):
+        doc = next(d for d in real_example("condambigqa/train.jsonl")["evidence"] if d["id"] == "F2")
+        quote = "Matches last only four minutes for a casual and three minutes for a ranked."
+        claims = [{**doc, "id": f"C{i+1}", "source_id": doc["id"]} for i in range(3)]
+        selected = [{"cluster_id": f"Y{i+1}", "claim_index": i} for i in range(3)]
+        data = {"clusters": [{"cluster_id": f"Y{i+1}", "condition": condition,
+                              "quote": quote if i < 2 else quote * 5, "date": ""}
+                             for i, condition in enumerate(("in casual mode", "in ranked mode", "third context"))],
+                "relations": [{"a": "Y1", "b": "Y2", "is_conflict": True,
+                               "relation": "Conditional", "reason": "Distinct modes."},
+                              {"a": "Y1", "b": "Y3", "is_conflict": True,
+                               "relation": "Noise", "reason": "Invalid test cluster."}]}
+        accepted, rejected = validate_joint_abduction(data, selected, claims)
+        self.assertEqual([v["cluster_pair"] for v in accepted], [["Y1", "Y2"]])
+        self.assertTrue(any("too long" in v["reason"] for v in rejected))
 
 
 if __name__ == "__main__":

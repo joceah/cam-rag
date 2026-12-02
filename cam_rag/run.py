@@ -11,7 +11,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import asdict
 from pathlib import Path
 
-from cam_rag.client import ChatClient
+from cam_rag.client import ChatClient, TRUNCATION_RETRY_POLICY
 from cam_rag.evaluate import score, summarize
 from cam_rag.prompts import build_prompt
 from cam_rag.retrieval import DEFAULT_MODEL, DenseRetriever
@@ -155,6 +155,8 @@ def main():
             parser.error("--cam-replay model and endpoint must match")
         if prior.get("cam_method_version") != "v2":
             parser.error("--cam-replay requires a V2 run; v1 results cannot be resumed or replayed as V2")
+        if prior.get("client_retry_policy") != TRUNCATION_RETRY_POLICY:
+            parser.error("--cam-replay requires the same truncated-response retry policy")
         with (args.cam_replay / "predictions.jsonl").open(encoding="utf-8") as source:
             replay = {r["id"]: r["cam_trace"] for r in map(json.loads, source) if r["method"] == "cam_rag"}
     cam_pipeline = None
@@ -168,14 +170,15 @@ def main():
     if cam_settings is not None:
         config["cam_settings"] = asdict(cam_settings)
         config["cam_method_version"] = "v2"
-        config["cam_cluster_pair_policy"] = "descending-cluster-total-weight-sum-stable-v1"
+        config["cam_cluster_pair_policy"] = "joint-top-clusters-by-total-weight-v1"
         config["cam_claim_validation_policy"] = "whitespace-normalized-per-claim-rejection-v1"
         config["cam_abduction_error_policy"] = "per-proposal-stage-output-error-rejection-v1"
         config["cam_response_parser"] = "whole-value-or-unambiguous-final-object-v1"
         config["cam_prompt_version"] = "single-call-support-spans-strict-unsplit-cf-v2"
-        config["cam_abduction_prompt_version"] = "cluster-representative-ordinary-json-grounded-v2"
+        config["cam_abduction_prompt_version"] = "single-call-top4-joint-explicit-json-booleans-v2"
         config["cam_replay_policy"] = "V2-only-identical-stage-prompt-budget-wire-and-validation-schemas"
     config.update({"embedding_revision": retriever.revision, "temperature": 0,
+                   "client_retry_policy": TRUNCATION_RETRY_POLICY,
                    "response_parser": "whole-value-or-unambiguous-final-object-v1",
                    "prompt_version": "explicit-empty-object-v2",
                    "conditionalqa_alignment": "maximum-weight-assignment-equivalent-to-official-permutations",
@@ -253,6 +256,9 @@ def main():
                     response = client.generate(prompt, args.max_tokens)
                     row.update({"raw_response": response["text"], "usage": response["usage"],
                                 "finish_reason": response["finish_reason"],
+                                "generation_attempts": response["attempts"],
+                                "llm_calls": response["request_count"],
+                                "truncation_retries": response["request_count"] - 1,
                                 "generation_ms": 1000 * (time.perf_counter() - start),
                                 "prediction": parse_structured(response["text"], documents, example["dataset"], method,
                                                                response["finish_reason"])[0]})

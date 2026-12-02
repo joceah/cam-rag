@@ -1,0 +1,80 @@
+"""Transport policy checks with recorded model text; no network calls."""
+
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+import requests
+
+from cam_rag.client import ChatClient
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ClientTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        rows = json.loads((ROOT / "tests/fixtures/real_llama_parse_failures.json").read_text(encoding="utf-8"))
+        cls.truncated = next(r["raw_response"] for r in rows if r["finish_reason"] == "length")
+        cls.stopped = next(r["raw_response"] for r in rows if r["finish_reason"] == "stop")
+
+    def response(self, text, finish_reason):
+        return Mock(status_code=200, json=Mock(return_value={
+            "choices": [{"message": {"content": text}, "finish_reason": finish_reason}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}))
+
+    def test_truncation_retries_once_with_penalty_and_counts_both_attempts(self):
+        for schema in (None, {"type": "object"}):
+            with self.subTest(schema=schema):
+                client = ChatClient("http://127.0.0.1:18523/v1", "offline-fixture")
+                session = client.sessions.client = Mock()
+                session.post.side_effect = [self.response(self.truncated, "length"),
+                                            self.response(self.stopped, "stop")]
+                result = client.generate("unchanged prompt", 2048, schema)
+                first, second = [c.kwargs["json"] for c in session.post.call_args_list]
+                self.assertNotIn("frequency_penalty", first)
+                self.assertEqual(second, {**first, "frequency_penalty": .2})
+                self.assertEqual(result["request_count"], 2)
+                self.assertEqual(result["usage"]["total_tokens"], 30)
+                self.assertEqual(result["attempts"][0]["text"], self.truncated)
+                self.assertEqual(result["text"], self.stopped)
+                self.assertEqual(result["finish_reason"], "stop")
+
+    def test_second_truncation_is_returned_without_third_request(self):
+        client = ChatClient("http://127.0.0.1:18523/v1", "offline-fixture")
+        session = client.sessions.client = Mock()
+        session.post.side_effect = [self.response(self.truncated, "length"),
+                                   self.response(self.truncated, "length")]
+        result = client.generate("unchanged prompt", 2048)
+        self.assertEqual(session.post.call_count, 2)
+        self.assertEqual(result["finish_reason"], "length")
+        self.assertEqual(result["usage"]["completion_tokens"], 10)
+
+    def test_normal_stop_does_not_retry(self):
+        client = ChatClient("http://127.0.0.1:18523/v1", "offline-fixture")
+        session = client.sessions.client = Mock()
+        session.post.return_value = self.response(self.stopped, "stop")
+        result = client.generate("unchanged prompt", 2048)
+        self.assertEqual(session.post.call_count, 1)
+        self.assertEqual(result["request_count"], 1)
+
+    def test_connection_failure_stops_without_truncation_retry(self):
+        client = ChatClient("http://127.0.0.1:18523/v1", "offline-fixture", connection_retries=0)
+        session = client.sessions.client = Mock()
+        session.post.side_effect = requests.ConnectionError("offline connection failure")
+        with self.assertRaises(requests.ConnectionError):
+            client.generate("unchanged prompt", 2048)
+        self.assertEqual(session.post.call_count, 1)
+
+    def test_http_error_preserves_server_detail_and_does_not_retry(self):
+        client = ChatClient("http://127.0.0.1:18523/v1", "offline-fixture")
+        session = client.sessions.client = Mock()
+        session.post.return_value = Mock(status_code=400, text='{"error":{"message":"test rejection"}}')
+        with self.assertRaisesRegex(RuntimeError, "attempt 1.*test rejection"):
+            client.generate("unchanged prompt", 2048)
+        self.assertEqual(session.post.call_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

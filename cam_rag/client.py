@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 
 import requests
 
+TRUNCATION_RETRY_POLICY = "length-retry-once-frequency-penalty-0.2-v1"
+
 
 class ChatClient:
     def __init__(self, base_url, model, api_key=None, timeout=120, proxy=None, connection_retries=0, connect_timeout=10):
@@ -37,19 +39,30 @@ class ChatClient:
             elif urlsplit(self.url).hostname in ("localhost", "127.0.0.1", "::1"):
                 session.trust_env = False
             self.sessions.client = session
-        for attempt in range(self.connection_retries + 1):
-            try:
-                response = self.sessions.client.post(self.url, json=body, headers=headers,
-                                                     timeout=(self.connect_timeout, self.timeout))
-                if response.status_code >= 400:
-                    raise RuntimeError(f"Model service returned HTTP {response.status_code}; check endpoint, model and credentials.")
-                result = response.json()
+        attempts = []
+        for truncation_attempt in range(2):
+            wire_body = {**body, **({"frequency_penalty": 0.2} if truncation_attempt else {})}
+            for connection_attempt in range(self.connection_retries + 1):
+                try:
+                    response = self.sessions.client.post(self.url, json=wire_body, headers=headers,
+                                                         timeout=(self.connect_timeout, self.timeout))
+                    if response.status_code >= 400:
+                        raise RuntimeError(f"Model service returned HTTP {response.status_code} on generation attempt "
+                                           f"{truncation_attempt+1}: {response.text.strip()[:2000]}")
+                    result = response.json()
+                    break
+                except requests.exceptions.ConnectionError as error:
+                    if connection_attempt == self.connection_retries:
+                        raise
+                    print(f"LLM {type(error).__name__}; reconnect {connection_attempt+1}/{self.connection_retries} in 5s", flush=True)
+                    time.sleep(5)
+            choice = result["choices"][0]
+            attempts.append({"text": choice["message"]["content"], "usage": result.get("usage", {}),
+                             "finish_reason": choice.get("finish_reason"),
+                             "frequency_penalty": wire_body.get("frequency_penalty")})
+            if choice.get("finish_reason") != "length":
                 break
-            except requests.exceptions.ConnectionError as error:
-                if attempt == self.connection_retries:
-                    raise
-                print(f"LLM {type(error).__name__}; reconnect {attempt+1}/{self.connection_retries} in 5s", flush=True)
-                time.sleep(5)
-        choice = result["choices"][0]
-        return {"text": choice["message"]["content"], "usage": result.get("usage", {}),
-                "finish_reason": choice.get("finish_reason")}
+        usage = {key: sum(a["usage"].get(key, 0) for a in attempts)
+                 for key in ("prompt_tokens", "completion_tokens", "total_tokens")}
+        return {"text": attempts[-1]["text"], "finish_reason": attempts[-1]["finish_reason"],
+                "usage": usage, "request_count": len(attempts), "attempts": attempts}

@@ -1,6 +1,11 @@
 """Cluster-representative abduction with ordinary JSON and post-hoc grounding."""
 
 import calendar
+import json
+from collections import Counter
+from itertools import combinations
+
+from jsonschema import ValidationError, validate
 import re
 from datetime import date
 
@@ -8,7 +13,7 @@ from cam_rag.method.config import StageOutputError
 
 COMPACT_JSON_INSTRUCTION = (
     "Output COMPACT JSON: no indentation or line breaks outside string values. "
-    "Write every required field and close the object immediately after reason; do not continue with whitespace.")
+    "Write every required field and close the JSON object immediately after all required fields; do not continue with whitespace.")
 
 ABDUCTION_SCHEMA = {"type": "object", "properties": {
     "is_conflict": {"type": "boolean"},
@@ -20,48 +25,128 @@ ABDUCTION_SCHEMA = {"type": "object", "properties": {
     "additionalProperties": False}
 
 
-def abduction_prompt(query, a, b):
-    candidates = ""
-    if "answer" in a and "answer" in b:
-        candidates = (f"Candidate A: {a['answer']}\nStatement A: {a['statement']}\n"
-                      f"Candidate B: {b['answer']}\nStatement B: {b['statement']}\n"
-                      "The two candidates may come from the SAME passage. Compare these answers, "
-                      "checking their scopes against the original sources below.\n")
-    return (f"Question: {query}\n{candidates}Evidence A:\n{a['title']}\n{a['text']}\n"
-            f"Evidence B:\n{b['title']}\n{b['text']}\n\n"
-            "Candidate answer extraction may be wrong. First check whether these texts support different answers to the question "
-            "before specifying the context. If they agree, or do not address the question, set is_conflict=false, "
-            "relation=Noise, and leave the condition/date/quote fields empty; no source will be discarded for this case. "
-            "Otherwise set is_conflict=true and explain the difference using only these texts. Return one JSON object. "
-            "Choose Conditional if text-supported contexts let both answers be correct. Legitimate conditions include "
-            "different same-named works or entities, film versus TV versus game, adult versus child versions, "
-            "filming location versus story setting, geography, and policy eligibility. These contextual differences "
-            "are NOT factual noise. For example, an adult actor versus a child actor is Conditional, and a US show "
-            "versus a same-named Polish show is Conditional, when both distinctions are in the texts. "
-            "Keep all constraints explicitly stated in the question binding: a different entity, season or role "
-            "that contradicts those constraints is irrelevant, not a new valid condition. "
-            "Candidate conditions MUST directly qualify the target entity or relation asked by the original question. "
-            "For a question about who directed a work, distinguish directors of different versions of that work; "
-            "NEVER treat screenwriters, producers, or other unrelated roles as alternative conditions. "
-            "If a candidate answers a different target or relation, set is_conflict=false and relation=Noise, "
-            "with empty condition/date/quote fields; it is not a valid split and must not trigger evidence removal. "
-            "condition_a and condition_b MUST be concrete, DISTINCT attribute VALUES that can directly qualify "
-            "the original question as adverbial phrases, not the name of a dimension. "
-            "NEGATIVE example: condition_a='different series', condition_b='different series' is forbidden. "
-            "POSITIVE example: condition_a='in the 1998 animated series', "
-            "condition_b='in the 2015 animated series'. Do not put both sides of a comparison into either field. "
-            "For EVERY confirmed conflict, including Noise, supply a short verbatim supporting quote "
-            "from each source for the assigned answer and, if applicable, its condition. "
-            "Never use passage IDs, source names or 'according to document A/B' as conditions. "
-            "If both claims concern the same entity, role, time and prerequisite but give incompatible facts, "
-            "choose Noise; do not repeat the same condition on both sides. "
-            "Choose Temporal only for the same prerequisite at two explicitly different dates; date_a/date_b "
-            "must be literal YYYY, YYYY-MM or YYYY-MM-DD substrings in the corresponding quote. "
-            "Use Noise if no grounded condition or ordered dates explain the conflict; do not decide truth from world knowledge. "
-            "Return exactly these fields: is_conflict (boolean), relation (Conditional, Temporal or Noise), "
-            "condition_a, condition_b, quote_a, quote_b, date_a, date_b, reason (all strings). "
-            "Set unused condition/date strings to empty; empty quotes are allowed only when is_conflict=false. Keep reason brief. "
-            + COMPACT_JSON_INSTRUCTION)
+JOINT_ABDUCTION_SCHEMA = {
+    "type": "object", "properties": {"clusters": {"type": "array"}, "relations": {"type": "array"}},
+    "required": ["clusters", "relations"], "additionalProperties": False}
+
+JOINT_CLUSTER_SCHEMA = {"type": "object", "properties": {
+    "cluster_id": {"type": "string"},
+    "condition": ABDUCTION_SCHEMA["properties"]["condition_a"],
+    "quote": ABDUCTION_SCHEMA["properties"]["quote_a"],
+    "date": ABDUCTION_SCHEMA["properties"]["date_a"]},
+    "required": ["cluster_id", "condition", "quote", "date"], "additionalProperties": False}
+
+JOINT_RELATION_SCHEMA = {"type": "object", "properties": {
+    "a": {"type": "string"}, "b": {"type": "string"},
+    "is_conflict": ABDUCTION_SCHEMA["properties"]["is_conflict"],
+    "relation": ABDUCTION_SCHEMA["properties"]["relation"],
+    "reason": ABDUCTION_SCHEMA["properties"]["reason"]},
+    "required": ["a", "b", "is_conflict", "relation", "reason"], "additionalProperties": False}
+
+
+def joint_abduction_prompt(query, selected, claims):
+    sources, representatives = {}, []
+    for item in selected:
+        claim = claims[item["claim_index"]]
+        sources[claim["source_id"]] = {"passage_id": claim["source_id"],
+                                       "title": claim["title"], "text": claim["text"]}
+        representatives.append({"cluster_id": item["cluster_id"], "weight": item["weight"],
+                                "passage_id": claim["source_id"], "answer": claim["answer"],
+                                "statement": claim["statement"], "support_span": claim["quote"]})
+    payload = {"representatives": representatives, "sources": list(sources.values())}
+    ids = [v["cluster_id"] for v in selected]
+    pairs = list(combinations(ids, 2))
+    relation_example = {"a": ids[0], "b": ids[1], "is_conflict": True,
+                        "relation": "Conditional", "reason": "Short source-based explanation"}
+    return (f"Question: {query}\nCandidate clusters and original sources:\n"
+            + json.dumps(payload, ensure_ascii=False)
+            + "\nRequired cluster IDs: " + json.dumps(ids)
+            + "\nRequired unordered pairs: " + json.dumps(pairs)
+            + '\nThe ONE root object has shape {"clusters":[],"relations":[]}; fill both arrays. '
+              "Never repeat the root object or insert an unnamed object after the clusters array. "
+            + f"Return exactly {len(ids)} cluster objects and {len(pairs)} relation objects. "
+            + "One relation's JSON syntax is: " + json.dumps(relation_example, separators=(",", ":"))
+            + '. This illustrates syntax only; choose the actual label from the sources. '
+              'is_conflict MUST be unquoted JSON true or false; strings "true"/"false" are INVALID. '
+            + "\n\nCompare ALL supplied answer clusters jointly, using only these sources. "
+              "Return one compact JSON object, with exactly two arrays: clusters and relations. "
+              "clusters: exactly one object for EACH supplied cluster_id, with string fields "
+              "cluster_id, condition, quote, date. Give one consistent, concrete distinguishing condition "
+              "per cluster, not a vague dimension such as 'different versions'. Examples: "
+              "'in the 1998 animated series' versus 'in the 2015 live-action film'. "
+              "Conditions must directly qualify the original question's target entity or relation; "
+              "keep its explicit work, season, role, place and date binding. For a director question, "
+              "screenwriters and producers are irrelevant, not alternative conditions. Never use "
+              "source names, document IDs, 'according to document A/B', or invented facts as conditions. "
+              "Keep each condition under 12 words; use empty condition if no grounded distinction exists. "
+              "quote must be a SHORT VERBATIM original-source substring supporting the answer and scope, "
+              "preferably at most 20 words. Do not paraphrase it. date is empty unless explicitly "
+              "supported as YYYY, YYYY-MM or YYYY-MM-DD within quote. "
+              "relations: exactly one object for EVERY unordered pair of supplied cluster IDs, "
+              "with fields a, b (the two IDs), is_conflict (boolean), relation and reason (strings). "
+              "Do not repeat pairs. Choose relation from Conditional, Temporal, Noise. "
+              "Conditional means concrete text-supported contexts allow both answers to coexist; "
+              "their cluster conditions must be nonempty and distinct. Temporal means the SAME "
+              "prerequisite at two explicitly different, ordered dates, not merely different works "
+              "or versions. Noise means incompatible facts under the same entity, role, time and "
+              "prerequisite, with no grounded condition or date explaining the difference. "
+              "If candidates agree, or an extracted answer concerns a different target or role, "
+              "use is_conflict=false and relation=Noise; this must not remove evidence. "
+              "For every is_conflict=true relation, both clusters require grounded quotes, including Noise. "
+              "Never choose truth from world knowledge or majority alone. Keep reason under 8 words. "
+              "Use no markdown or prose outside JSON. " + COMPACT_JSON_INSTRUCTION)
+
+
+def validate_joint_abduction(data, selected, claims):
+    """Validate components separately, then reuse the grounded pair invariants locally."""
+    indices = {item["cluster_id"]: item["claim_index"] for item in selected}
+    rejected, cluster_data = [], {}
+    cluster_counts = Counter(v["cluster_id"] for v in data["clusters"]
+                             if isinstance(v, dict) and isinstance(v.get("cluster_id"), str))
+    for item in data["clusters"]:
+        try:
+            validate(item, JOINT_CLUSTER_SCHEMA)
+            key = item["cluster_id"]
+            if key not in indices:
+                raise StageOutputError("Unknown cluster ID")
+            if cluster_counts[key] != 1:
+                raise StageOutputError("Duplicate cluster metadata")
+            cluster_data[key] = item
+        except (ValidationError, StageOutputError) as error:
+            reason = error.message if isinstance(error, ValidationError) else str(error)
+            rejected.append({"kind": "cluster", "proposal": item, "reason": reason})
+    for key in indices:
+        if key not in cluster_counts:
+            rejected.append({"kind": "cluster", "cluster_id": key, "proposal": None,
+                             "reason": "Missing cluster metadata"})
+    pair_counts = Counter(tuple(sorted((v["a"], v["b"]))) for v in data["relations"]
+                          if isinstance(v, dict) and isinstance(v.get("a"), str)
+                          and isinstance(v.get("b"), str))
+    accepted = []
+    for item in data["relations"]:
+        try:
+            validate(item, JOINT_RELATION_SCHEMA)
+            a, b = item["a"], item["b"]
+            if a == b or a not in indices or b not in indices:
+                raise StageOutputError("Relation must reference two selected, distinct clusters")
+            if pair_counts[tuple(sorted((a, b)))] != 1:
+                raise StageOutputError("Duplicate cluster relation")
+            if a not in cluster_data or b not in cluster_data:
+                raise StageOutputError("Relation references missing or invalid cluster metadata")
+            proposal = {"is_conflict": item["is_conflict"], "relation": item["relation"], "reason": item["reason"]}
+            for side, key in (("a", a), ("b", b)):
+                for field in ("condition", "quote", "date"):
+                    proposal[f"{field}_{side}"] = cluster_data[key][field]
+            attribution = validate_attribution(proposal, (indices[a], indices[b]), claims)
+            accepted.append({**attribution, "cluster_pair": [a, b]})
+        except (ValidationError, StageOutputError) as error:
+            reason = error.message if isinstance(error, ValidationError) else str(error)
+            rejected.append({"kind": "relation", "proposal": item, "reason": reason})
+    for a, b in combinations(indices, 2):
+        if tuple(sorted((a, b))) not in pair_counts:
+            rejected.append({"kind": "relation", "cluster_pair": [a, b], "proposal": None,
+                             "reason": "Missing cluster relation"})
+    return accepted, rejected
 
 
 def date_interval(value):
