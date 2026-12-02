@@ -229,6 +229,9 @@ def main():
             for row in rows:
                 if (row["id"], row["method"]) in completed:
                     continue
+                if args.workers == 1:
+                    run_one(row)
+                    continue
                 pending.add(pool.submit(run_one, row))
                 if len(pending) >= 2 * args.workers:
                     done, pending = wait(pending, return_when=FIRST_COMPLETED)

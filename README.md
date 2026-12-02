@@ -2,7 +2,7 @@
 
 面向多条件、高噪声知识库的推理时条件化知识组织层。当前代码在现有 Python 模块内完成 V2 核心改造：声明抽取 → 答案等价聚类与对数平滑 → 簇代表对比溯因 → 两段式香农熵 MDL 建树 → 单次生成。
 
-**当前状态（2026-12-02）：Qwen3-8B 同 50 题 V2/CF 对照已完成，46 项离线检查通过。** 本次仅增加显式 `--disable-thinking` 请求开关，V2 与 CF 统一关闭 thinking；算法、提示词模板、检索、输出预算、temperature=0 和截断重试规则均保持不变。双方各 50 条且无遗漏/重复，全部使用新模型生成，不重放 Llama 响应。结果在 `results/cam_rag_v2_dev50_qwen3_8b_20261202/`。
+**当前状态（2026-12-02）：Qwen3-8B 同 50 题 V2/CF 生成及 Llama 交叉 G-eval 已完成，46 项离线检查通过。** 本次仅增加显式 `--disable-thinking` 请求开关，V2 与 CF 统一关闭 thinking；算法、提示词模板、检索、输出预算、temperature=0 和截断重试规则均保持不变。双方各 50 条且无遗漏/重复，全部使用新模型生成，不重放 Llama 响应。结果在 `results/cam_rag_v2_dev50_qwen3_8b_20261202/`。
 
 | Qwen3-8B 同 50 题开发指标 | V2 | CF |
 | --- | ---: | ---: |
@@ -19,7 +19,19 @@ V2 共 100 次抽取、47 次联合溯因、50 次最终生成；3 题未产生�
 
 与此前 Llama-3.1-8B 对照相比，联合 JSON 整体拒收从 27/48 次降至 0/47 次，分裂题从 6/50 增至 11/50。两轮的 100 个抽取 Prompt 和 50 个 CF Prompt 逐字相同，但模型、分词器、聊天模板和 Qwen thinking 开关不同，不能把差别全归为单一原因。此前 Llama 完整结果在 `results/cam_rag_v2_dev50_joint_20261202_v2/`；其中记录调用 199/50 不包含旧 HTTP 400 未返回用量的额外 1–2 次尝试。
 
-Qwen V2 相对同模型 CF 的答案代理 F1 仅高 0.14 个百分点，条件高 1.05 个百分点。39 题未分裂，其最终证据和 Prompt 与 CF 相同，但只有 13 题文本逐字相同，整体分差仍包含同 Prompt 的服务输出差异。这只是开发集词面代理诊断，未请求语义裁判、调参或扩展实验。
+Qwen V2 相对同模型 CF 的答案代理 F1 仅高 0.14 个百分点，条件高 1.05 个百分点。39 题未分裂，其最终证据和 Prompt 与 CF 相同，但只有 13 题文本逐字相同，整体分差仍包含同 Prompt 的服务输出差异。以上为开发集词面代理诊断；按用户后续请求进行的独立语义裁判见下，未调参或扩展生成实验。
+
+**Llama-3.1-8B 交叉 G-eval（同 50 题，分数范围 0–1）：** 使用项目已有 CondAmbigQA rubrics 的 `whole-output` 聚合，对完整分支集合分别评答案与条件正确性，DeepEval 4.3.6 以 top-20 logprobs 加权。此为自定义 Llama 裁判和整体聚合，不等同官方 GPT-4o-mini/分支配对指标。
+
+| G-eval | V2 | CF |
+| --- | ---: | ---: |
+| 答案正确性 | 0.2902 | 0.2862 |
+| 条件正确性 | 0.2692 | 0.2588 |
+| 正式裁判调用 | 100 | 100 |
+
+100 份保存答案均保持原文；200 次正式裁判调用全部正常返回，共 191177 tokens，另有 1 次成功能力验证（499 tokens），旧模型名 404 和一次模型列表查询单独记录，不参与评分。逐题评语、原始响应及数值 token 概率保存在 `results/cam_rag_v2_dev50_qwen3_8b_20261202/llama_geval_20261202/`，完整总表为该目录的 `comparison.json`。
+
+V2 答案/条件均值仅高 0.0040/0.0104；11 题分裂组条件分为 0.3139/0.2415。相同裁判 Prompt 的重复评分亦有波动：答案 13 对的平均绝对差为 0.0147，条件 31 对为 0.0137，因此不能据本轮小幅总分差认定稳定优势。单 worker 裁判改为顺序执行，且本次关闭 SDK/DeepEval 连接重试，确保失败即停；无答案重生成或额外调参。
 
 研究定义见 [V2 方法文档](docs/CAM_RAG_问题定义与方法定义_V2_含新旧代码修改对照.docx)。v1 实验、过期配置及旧 README 已移入本地 `backup/cam_rag_v1_20261201/`，不再用于 V2 续跑或结果主表。`results/` 保存本地 V2 开发输出。源码、配置、测试夹具、统计和研究文档上传 Git；原始数据、模型缓存、虚拟环境、实验结果、备份和本地开发历史不上传。
 
@@ -129,7 +141,7 @@ Qwen3 等支持 thinking 的 vLLM 服务可显式传入 `--disable-thinking`，�
 运行时保存 `run.json`、`predictions.jsonl`、`summary.json` 和 `scores.csv`。CAM 额外保存 `cam_trace`，记录 `method_version=v2`、答案簇、三向归因、`rejected_claims/rejected_attributions`、仲裁、完整树、路由及实际/逻辑调用数和 token。前端抽取、溯因成本必须计入总成本。`--cam-replay` 只复用 V2 中模型、端点以及阶段/Prompt/预算/发送 Schema/事后校验 Schema 全部一致且正常结束的请求，截断响应不复用；`--resume` 不能将旧协议结果混作 V2。
 
 - ConditionalQA 保留官方 EM/F1、带条件评分及额外答案惩罚，条件引文映射回源 HTML 元素。
-- CondAmbigQA 的 `proxy_*` 仅为词面诊断；`python -m cam_rag.condambigqa_geval` 是独立的显式 judge 入口，支持 Qwen 交叉裁判与 `--compatible-judge --disable-thinking --aggregation whole-output`，本轮未调用。
+- CondAmbigQA 的 `proxy_*` 仅为词面诊断；`python -m cam_rag.condambigqa_geval` 是独立的显式 judge 入口，支持自定义交叉裁判与 `--compatible-judge --aggregation whole-output`；Qwen 裁判可加 `--disable-thinking`，本次已用 Llama 裁判。
 - FaithEval 保留原生任务与严格/宽松关键词指标；关键词正确不等于语义验证。生成解析失败、截断均保留并计零，HTTP 错误直接报错。
 - 基线失败恢复入口 `python -m cam_rag.recover` 保留，补跑结果必须标明预算/协议变化；不用于自动补跑 CAM 阶段。
 
