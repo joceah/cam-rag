@@ -4,6 +4,15 @@ Only questions, selected documents and generated intermediates enter these build
 Task-specific JSON fields adapt the original short-answer output to this repository.
 """
 
+CONDITIONAL_CITATION_RULES = (
+    'Fill condition_citations only when the answer depends on an additional premise '
+    'not stated in the user\'s scenario. Nonempty condition_citations MUST contain only '
+    'original "Fragment X" labels identifying those premise clauses; NEVER put condition '
+    'text in this field. If the answer needs no additional condition in the given scenario, '
+    'you MUST output "condition_citations": [].'
+)
+
+
 def fragments(documents, source_aware=False):
     return "\n\n".join(
         f"Fragment {i+1} - {d['title']}" + (" [external retrieval]" if source_aware else "")
@@ -26,8 +35,8 @@ def answer_contract(example):
     if dataset == "conditionalqa":
         return ('Answer for the supplied scenario, retaining all applicable alternatives. '
                 'Final task field: "answers": [{"answer":"yes/no or short extractive answer",'
-                '"citations":["Fragment 1"],"condition_citations":["Fragment 2"]}]. '
-                'condition_citations identify original condition clauses. If unanswerable, use "answers": [].')
+                '"citations":["Fragment 1"],"condition_citations":[]}]. '
+                + CONDITIONAL_CITATION_RULES + ' If unanswerable, use "answers": [].')
     return ('Give up to three concise answers, preserving supported alternatives. '
             'Final task field: "answers": [{"answer":"...","citations":["Fragment 1"]}]. '
             'If the answer is unknown, use "answers": [].')

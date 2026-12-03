@@ -162,6 +162,8 @@ class CamPipeline:
                          unresolved_noise_forwarded=bool(generation_conflicts))
             prompt = tree_prompt(example, selected, trace["branches"], generation_conflicts)
             _, response = request("tree_generation", prompt, self.config.generation_max_tokens)
+            # ConditionalQA's brief reasoning precedes answers in the saved raw response/trace;
+            # like FaithfulRAG's reason field, it is not part of the scored answer fields.
             # Recovery must accept the same native fields as the prompt, including a lone FaithEval answer.
             parser_method = "flat" if example["dataset"] in NATIVE_TASK_DATASETS else "cam_rag"
             prediction, _ = parse_structured(response["text"], selected, example["dataset"],

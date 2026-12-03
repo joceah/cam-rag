@@ -108,6 +108,8 @@ DeltaL = L_data(parent) - L_data(left) - L_data(right) - lambda * L_model
 
 **未分裂退化的边界：** 判断完整树的叶节点，而不是路由后叶数；未分裂时无论是否有显式场景，都恢复仲裁前的 Dense Top-K 及相同的最终生成预算。ConditionalQA/FaithEval 在分裂与退化路径均复用 `baselines.prompts.answer_contract`：前者输出短 `answers` 与原始条件片段 `condition_citations`，后者输出原生 `answer`，Inconsistent 冲突使用精确 `conflict`。其他任务保留 CF 契约。`unresolved_noise` 非空时，最终提示携带簇对及候选答案，退化不再丢弃该冲突信号；该信号不直接覆盖模型答案。未分裂样本仍不应用前端文档过滤。该协议不保证 CAM 效果优于基线；簇代表、引文校验、log 平滑和正 MDL 增益也不构成语义正确或抗噪性能证明。
 
+ConditionalQA 的七种方法现共享额外前提规则：仅在答案依赖场景未提及的前提时填写 `condition_citations`，只允许原始 `Fragment X` 编号；无额外条件必须为 `[]`。CAM 两条路径均在 `answers` 前输出 1–2 句 `reasoning` 核对场景与证据，保留于原始响应/trace，不参与评分。显式场景路由仍按余弦最高分选单叶；最终提示只允许该场景适用的答案，排除不适用分支、背景事实和中间步骤。CAM Prompt 版本为 `single-call-native-scenario-reasoning-v4`；该修改仅完成离线协议与已保存真实样本验证，尚未调用模型生成新结果，下方 v3 实验成绩保持原样。
+
 开发观察与后续事项：先前引文整题失败问题已通过逐 Claim、逐提案拒收修复。当前真实对照保留 677 条 Claim、拒收 153 条，接收 52 条关系（14 条为 Conditional 冲突），其中只有 6 题经 MDL 分裂；通过字面检查不代表语义已验证，联合 JSON 格式问题仍需解决。Exp 2 尚未运行；无分裂退化恢复已过滤噪声的风险仍待核对 `excluded` 与最终 `evidence_ids`。
 
 ## 配置与后续运行入口

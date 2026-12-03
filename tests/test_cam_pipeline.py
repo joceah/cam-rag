@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from cam_rag.baselines.prompts import answer_contract
+from cam_rag.evaluate import score
 from cam_rag.method.config import CamConfig
 from cam_rag.method.pipeline import CamPipeline
 from cam_rag.prompts import build_prompt
@@ -164,6 +165,23 @@ class CamPipelineTests(unittest.TestCase):
         self.assertIn(answer_contract(example), client.calls[-1]["prompt"])
         self.assertFalse(result["cam_trace"]["unresolved_noise_forwarded"])
         self.assertEqual(result["prediction"]["answers"], [])
+
+    def test_conditional_reasoning_precedes_answers_without_changing_native_scoring(self):
+        with (ROOT / "data/normalized/conditionalqa/train.jsonl").open(encoding="utf-8") as source:
+            example = next(r for r in map(json.loads, source) if r["id"] == "conditionalqa:v1_0:train:356")
+        doc = next(d for d in example["evidence"] if d["id"] == "P10")
+        response = {"reasoning": "The stated hobby use matches the exemption in the evidence.",
+                    "answers": [{"answer": "no", "citations": ["Fragment 1"], "condition_citations": []}]}
+        client = ScriptedClient([{doc["id"]: []}, response])
+        result = CamPipeline(OfflineRetriever([doc]), client, CamConfig(), 1, 20).run(example)
+        self.assertEqual(result["cam_trace"]["status"], "complete")
+        final = result["cam_trace"]["calls"][-1]
+        saved = json.loads(final["response"]["text"])
+        self.assertEqual(list(saved), ["reasoning", "answers"])
+        self.assertEqual(saved["reasoning"], response["reasoning"])
+        self.assertIn(response["reasoning"], result["raw_response"])
+        self.assertEqual(result["prediction"]["answers"][0]["condition_evidence_ids"], [])
+        self.assertEqual(score(example, result["prediction"])["F1_with_conditions"], 1.0)
 
     def test_unquoted_claim_is_rejected_without_losing_valid_peer(self):
         extraction = self.extraction()

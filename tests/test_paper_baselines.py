@@ -12,8 +12,10 @@ from cam_rag.baselines import PAPER_BASELINES
 from cam_rag.baselines.config import BaselineConfig
 from cam_rag.baselines.faithful import select_aligned, sentence_chunks
 from cam_rag.baselines.pipeline import PaperBaselinePipeline
-from cam_rag.baselines.prompts import (astute_answer_prompt, chain_of_note_prompt,
+from cam_rag.baselines.prompts import (CONDITIONAL_CITATION_RULES, astute_answer_prompt, chain_of_note_prompt,
                                        faithful_answer_prompt)
+from cam_rag.method.generation import tree_prompt
+from cam_rag.prompts import build_prompt
 from cam_rag.run import read_examples
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,6 +72,27 @@ class PaperBaselineTests(unittest.TestCase):
         answer["notes"] = list(reversed(notes))
         bad = PaperBaselinePipeline(ScriptedClient([answer]), self.config).run(self.example, "chain_of_note", docs, 2048)
         self.assertIn("one reading note", bad["prediction"]["parse_error"])
+
+    def test_conditional_citation_premise_rule_reaches_all_seven_methods(self):
+        ids = {"conditionalqa:v1_0:train:356", "conditionalqa:v1_0:train:383"}
+        examples = list(read_examples([ROOT / "data/normalized/conditionalqa/train.jsonl"], None, {}, ids))
+        self.assertEqual(len(examples), 2)
+        self.assertFalse(examples[0]["references"][0]["native_conditions"])
+        self.assertTrue(examples[1]["references"][0]["native_conditions"])
+        for example in examples:
+            docs = example["evidence"][:5]
+            branches = [{"node_id": "root", "conditions": [], "evidence_ids": [d["id"] for d in docs]}]
+            prompts = {method: build_prompt(example, docs, method) for method in ("flat", "mmr", "condition_first")}
+            prompts.update(chain_of_note=chain_of_note_prompt(example, docs),
+                           astute_rag=astute_answer_prompt(example, "INITIAL"),
+                           faithful_rag=faithful_answer_prompt(example, docs, []),
+                           cam_rag=tree_prompt(example, docs, branches))
+            for method, prompt in prompts.items():
+                with self.subTest(id=example["id"], method=method):
+                    self.assertIn(CONDITIONAL_CITATION_RULES, prompt)
+                    self.assertIn('"condition_citations": []', prompt)
+                    self.assertIn('only original "Fragment X" labels', prompt)
+                    self.assertIn('NEVER put condition text', prompt)
 
     def test_astute_iterations_keep_initial_and_previous_context(self):
         group = {"summary": self.documents[0]["text"][:80], "sources": ["Fragment 1", "Internal 1"]}

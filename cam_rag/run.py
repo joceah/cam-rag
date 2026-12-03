@@ -207,7 +207,7 @@ def main():
     config.update({"embedding_revision": retriever.revision, "temperature": 0,
                    "client_retry_policy": TRUNCATION_RETRY_POLICY,
                    "response_parser": "whole-value-or-unambiguous-final-object-v1",
-                   "prompt_version": "explicit-empty-object-v2",
+                   "prompt_version": "conditionalqa-extra-premise-citations-v3",
                    "conditionalqa_alignment": "maximum-weight-assignment-equivalent-to-official-permutations",
                    "examples": count, "mode": "prepared" if args.prepare_only else "generation"})
     filename = "requests.jsonl" if args.prepare_only else "predictions.jsonl"

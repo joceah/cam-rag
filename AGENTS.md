@@ -13,7 +13,7 @@
 下面的当前阶段允许你实时更新，但是必须要简洁明了，尽量几句话就概述完，不要长篇大论
 
 ## 当前阶段
-2026-12-03 已完成 CAM 原生输出契约与 unresolved_noise 修复，46 项检查通过；ConditionalQA 改用 train seed=42 均匀 50 题（均有答案）重跑七方法，FaithEval 沿用原 50 题重跑 CAM 并复用六基线。新增 400 条、832 次返回调用、805531 tokens；CAM 共 100 条无输出失败，ConditionalQA F1=34.92%、含条件 F1=1.15%，FaithEval 同题 26%→68%。总览位于 `results/cam_native_contract_dev50_qwen3_8b_20261203/overview.md`，G-eval 暂缓。
+2026-12-03 已收紧 ConditionalQA 七方法的额外前提引用规则，CAM 新增 answers 前的简短 reasoning，并限定显式场景适用答案（Prompt v4）。49 项检查通过，已用保存的 50 题核对新提示，12 道分裂题原本均已路由到单一最高分叶；本轮未调用模型，旧实验未改写。上一轮总览仍在 `results/cam_native_contract_dev50_qwen3_8b_20261203/overview.md`，新契约效果与 G-eval 均待验证。
 
 ## 代码、运行与目录
 

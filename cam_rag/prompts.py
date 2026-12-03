@@ -3,6 +3,7 @@
 import json
 import re
 
+from cam_rag.baselines.prompts import CONDITIONAL_CITATION_RULES, answer_contract
 from cam_rag.official_prompts import construct_prompt, construct_prompt_no_condition
 
 
@@ -37,6 +38,8 @@ def build_prompt(example, documents, method):
         else:
             prompt += 'Return {"answer":"short answer"}.'
         return prompt
+    if example["dataset"] == "conditionalqa" and not conditional:
+        return prompt + answer_contract(example)
     empty = '{"conditions":[]}' if conditional else '{"answers":[]}'
     prompt += ("Answer the question for the supplied scenario. Include every supported alternative. "
                f"If unanswerable, return {empty}.\n")
@@ -44,9 +47,11 @@ def build_prompt(example, documents, method):
         prompt += ('First identify the conditions that must hold for each answer, then answer each condition. '
                    'Identify condition clauses by their fragment labels in condition_citations, in addition to describing them. '
                    'Return {"conditions":[{"condition":"...","answer":"yes/no or a short extractive answer",'
-                   '"citations":["Fragment 1"],"condition_citations":["Fragment 2"]}]}.')
+                   '"citations":["Fragment 1"],"condition_citations":[]}]}.')
     else:
         prompt += 'Return {"answers":[{"answer":"yes/no or a short extractive answer","citations":["Fragment 1"]}]}.'
+    if example["dataset"] == "conditionalqa":
+        prompt += "\n" + CONDITIONAL_CITATION_RULES
     return prompt
 
 

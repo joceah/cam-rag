@@ -51,6 +51,9 @@ class CamMethodTests(unittest.TestCase):
         self.assertIn(answer_contract(example), prompt)
         self.assertIn('"condition_citations":', prompt)
         self.assertNotIn('"conditions":', prompt)
+        self.assertLess(prompt.index('"reasoning"'), prompt.index('"answers"'))
+        self.assertIn("one or two concise sentences", prompt)
+        self.assertIn("Do not list inapplicable branches", prompt)
 
     def test_split_tree_preserves_native_contract_and_global_fragment_labels(self):
         for source in ("conditionalqa/train.jsonl", "faitheval/inconsistent/test.jsonl"):
@@ -68,6 +71,25 @@ class CamMethodTests(unittest.TestCase):
             self.assertNotIn("First identify applicable conditions", prompt)
             if example["dataset"] == "faitheval":
                 self.assertIn('return {"answer":"conflict"}', prompt)
+                self.assertNotIn('First field: "reasoning"', prompt)
+            else:
+                self.assertLess(prompt.index('"reasoning"'), prompt.index('"answers"'))
+                self.assertIn("Do not list inapplicable branches", prompt)
+                self.assertNotIn("Generate all answers together", prompt)
+                self.assertNotIn("Cover all source-supported interpretations", prompt)
+
+    def test_conditional_scenario_routes_to_one_highest_scoring_leaf(self):
+        example = real_example("conditionalqa/dev.jsonl")
+        tree = {"id": "root", "children": [
+            {"id": "left", "conditions": [example["evidence"][0]["text"]], "children": []},
+            {"id": "right", "conditions": [example["query_context"]["scenario"]], "children": []}]}
+        def encode(texts):
+            self.assertEqual(texts[0], example["query_context"]["scenario"])
+            return np.array([[1., 0.], [0., 1.], [1., 0.]])
+        chosen, trace = route(tree, example, encode)
+        self.assertEqual([node["id"] for node in chosen], ["right"])
+        self.assertEqual(trace["mode"], "explicit_context")
+        self.assertEqual(trace["selected"], "right")
 
     def test_tree_context_shares_global_fragment_labels(self):
         example = real_example("condambigqa/train.jsonl")
