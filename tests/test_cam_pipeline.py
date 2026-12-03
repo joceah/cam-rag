@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from cam_rag.baselines.prompts import answer_contract
 from cam_rag.method.config import CamConfig
 from cam_rag.method.pipeline import CamPipeline
 from cam_rag.prompts import build_prompt
@@ -114,19 +115,55 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual(trace["tree"]["candidate_splits"], [])
         self.assertEqual(trace["unresolved_noise"], [["Y1", "Y2"]])
         self.assertTrue(trace["strict_degeneration"])
+        self.assertTrue(trace["unresolved_noise_forwarded"])
+        self.assertIn("Unresolved evidence conflicts", client.calls[-1]["prompt"])
+
+    def test_unsplit_faitheval_noise_reaches_native_final_generation(self):
+        with (ROOT / "data/normalized/faitheval/inconsistent/test.jsonl").open(encoding="utf-8") as source:
+            example = json.loads(next(source))
+        docs = example["evidence"]
+        quotes = [f"{name} picked up the remaining four for £1.3bn." for name in ("Sky", "Hulu")]
+        for doc, quote in zip(docs, quotes):
+            self.assertIn(quote, doc["text"])
+        extraction = {doc["id"]: [{"answer": name, "statement": quote, "quote": quote}]
+                      for doc, name, quote in zip(docs, ("Sky", "Hulu"), quotes)}
+        joint = {"clusters": [{"cluster_id": key, "condition": "", "quote": quote, "date": ""}
+                              for key, quote in zip(("Y1", "Y2"), quotes)],
+                 "relations": [{"a": "Y1", "b": "Y2", "is_conflict": True, "relation": "Noise",
+                                "reason": "Different purchasers in the same context."}]}
+        retriever = OfflineRetriever(docs)
+        # Orthogonal answers isolate forwarding from embedding quality in this protocol regression.
+        retriever.encode_texts = lambda texts: np.eye(len(texts))
+        client = ScriptedClient([extraction, joint, {"answer": "conflict"}])
+        result = CamPipeline(retriever, client, CamConfig(), 2, 20).run(example)
+        trace = result["cam_trace"]
+        self.assertEqual(trace["status"], "complete")
+        self.assertTrue(trace["strict_degeneration"])
+        self.assertEqual(trace["unresolved_noise"], [["Y1", "Y2"]])
+        self.assertTrue(trace["unresolved_noise_forwarded"])
+        self.assertEqual(trace["generation_contract"], "task_native")
+        prompt = client.calls[-1]["prompt"]
+        self.assertIn(answer_contract(example), prompt)
+        self.assertIn('"Sky"', prompt)
+        self.assertIn('"Hulu"', prompt)
+        self.assertIn("Unresolved evidence conflicts", prompt)
+        self.assertNotIn('"conditions":', prompt)
+        self.assertEqual(result["prediction"]["final_answer"], "conflict")
 
     def test_empty_claims_with_real_scenario_restore_original_documents(self):
         with (ROOT / "data/normalized/conditionalqa/dev.jsonl").open(encoding="utf-8") as source:
             example = json.loads(next(source))
         self.assertTrue(example["query_context"]["scenario"])
         docs = example["evidence"][:2]
-        client = ScriptedClient([{d["id"]: [] for d in docs}, {"conditions": []}])
+        client = ScriptedClient([{d["id"]: [] for d in docs}, {"answers": []}])
         retriever = OfflineRetriever(docs)
         result = CamPipeline(retriever, client, CamConfig(), 2, 20).run(example)
         self.assertEqual(result["cam_trace"]["status"], "complete")
         self.assertTrue(result["cam_trace"]["strict_degeneration"])
         self.assertEqual(result["evidence_ids"], [d["id"] for d in docs])
-        self.assertEqual(client.calls[-1]["prompt"], build_prompt(example, retriever.documents, "condition_first"))
+        self.assertIn(answer_contract(example), client.calls[-1]["prompt"])
+        self.assertFalse(result["cam_trace"]["unresolved_noise_forwarded"])
+        self.assertEqual(result["prediction"]["answers"], [])
 
     def test_unquoted_claim_is_rejected_without_losing_valid_peer(self):
         extraction = self.extraction()

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from cam_rag.baselines.prompts import answer_contract
 from cam_rag.method.abduction import (ABDUCTION_SCHEMA, arbitrate, date_interval,
                                       validate_attribution, validate_joint_abduction)
 from cam_rag.method.config import CamConfig, StageOutputError
@@ -26,22 +27,47 @@ def real_example(relative):
 
 
 class CamMethodTests(unittest.TestCase):
-    def test_unsplit_tree_uses_exact_condition_first_prompt(self):
+    def test_unsplit_tree_uses_dataset_output_contract(self):
         for source in ("condambigqa/train.jsonl", "faitheval/inconsistent/test.jsonl",
                        "faitheval/counterfactual/test.jsonl", "faitheval/unanswerable/test.jsonl"):
             example = real_example(source)
             docs = example["evidence"][:5]
             branches = [{"node_id": "root", "conditions": [], "evidence_ids": [d["id"] for d in docs]}]
             self.assertTrue(strict_degeneration(branches))
-            self.assertEqual(tree_prompt(example, docs, branches), build_prompt(example, docs, "condition_first"))
+            prompt = tree_prompt(example, docs, branches)
+            if example["dataset"] == "condambigqa":
+                self.assertEqual(prompt, build_prompt(example, docs, "condition_first"))
+            else:
+                self.assertIn(answer_contract(example), prompt)
+                self.assertNotIn('"conditions":', prompt)
 
-    def test_unsplit_explicit_scenario_also_degenerates_to_cf(self):
+    def test_unsplit_explicit_scenario_uses_native_short_answers_and_clause_citations(self):
         example = real_example("conditionalqa/dev.jsonl")
         docs = example["evidence"][:5]
         branches = [{"node_id": "root", "conditions": [], "evidence_ids": [d["id"] for d in docs]}]
         self.assertTrue(example["query_context"]["scenario"])
         self.assertTrue(strict_degeneration(branches))
-        self.assertEqual(tree_prompt(example, docs, branches), build_prompt(example, docs, "condition_first"))
+        prompt = tree_prompt(example, docs, branches)
+        self.assertIn(answer_contract(example), prompt)
+        self.assertIn('"condition_citations":', prompt)
+        self.assertNotIn('"conditions":', prompt)
+
+    def test_split_tree_preserves_native_contract_and_global_fragment_labels(self):
+        for source in ("conditionalqa/train.jsonl", "faitheval/inconsistent/test.jsonl"):
+            example = real_example(source)
+            docs = example["evidence"][:2]
+            branches = [{"node_id": f"leaf{i}", "conditions": ["supported scope"],
+                         "evidence_ids": [doc["id"]],
+                         "claims": [{"source_id": doc["id"], "quote": doc["text"][:40]}]}
+                        for i, doc in enumerate(docs)]
+            prompt = tree_prompt(example, docs, branches)
+            self.assertFalse(strict_degeneration(branches))
+            self.assertIn(answer_contract(example), prompt)
+            self.assertIn('"support_spans"', prompt)
+            self.assertIn('"fragment": "Fragment 2"', prompt)
+            self.assertNotIn("First identify applicable conditions", prompt)
+            if example["dataset"] == "faitheval":
+                self.assertIn('return {"answer":"conflict"}', prompt)
 
     def test_tree_context_shares_global_fragment_labels(self):
         example = real_example("condambigqa/train.jsonl")
@@ -57,6 +83,17 @@ class CamMethodTests(unittest.TestCase):
         self.assertEqual(paths[0]["fragments"], ["Fragment 1", "Fragment 2"])
         self.assertEqual(paths[1]["fragments"], ["Fragment 2", "Fragment 3"])
         self.assertEqual(paths[1]["conditions"], ["in ranked mode"])
+
+    def test_split_faitheval_other_tasks_keep_their_native_rule(self):
+        for task in ("counterfactual", "unanswerable"):
+            example = real_example(f"faitheval/{task}/test.jsonl")
+            docs = example["evidence"][:2]
+            branches = [{"node_id": key, "conditions": ["supported scope"],
+                         "evidence_ids": [d["id"] for d in docs], "claims": []}
+                        for key in ("left", "right")]
+            prompt = tree_prompt(example, docs, branches)
+            self.assertIn(answer_contract(example), prompt)
+            self.assertNotIn('return {"answer":"conflict"}', prompt)
 
     def test_real_within_passage_answers_trigger_divergence(self):
         example = real_example("condambigqa/train.jsonl")

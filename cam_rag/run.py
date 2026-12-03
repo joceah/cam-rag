@@ -200,7 +200,8 @@ def main():
         config["cam_claim_validation_policy"] = "whitespace-normalized-per-claim-rejection-v1"
         config["cam_abduction_error_policy"] = "per-proposal-stage-output-error-rejection-v1"
         config["cam_response_parser"] = "whole-value-or-unambiguous-final-object-v1"
-        config["cam_prompt_version"] = "single-call-support-spans-strict-unsplit-cf-v2"
+        from cam_rag.method.generation import PROMPT_VERSION
+        config["cam_prompt_version"] = PROMPT_VERSION
         config["cam_abduction_prompt_version"] = "single-call-top4-joint-explicit-json-booleans-v2"
         config["cam_replay_policy"] = "V2-only-identical-stage-prompt-budget-wire-and-validation-schemas"
     config.update({"embedding_revision": retriever.revision, "temperature": 0,

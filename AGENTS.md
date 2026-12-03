@@ -13,7 +13,7 @@
 下面的当前阶段允许你实时更新，但是必须要简洁明了，尽量几句话就概述完，不要长篇大论
 
 ## 当前阶段
-2026-12-02 已用 Llama-3.1-8B 对 Qwen3-8B 的同 50 题 V2/CF 答案完成 whole-output 自定义 G-eval：答案 0.2902/0.2862，条件 0.2692/0.2588，200 次正式裁判调用均正常返回、191177 tokens。相同裁判输入仍有评分波动，不能确认小幅优势；原答案未改动、未重新生成或调参。产物在 results/cam_rag_v2_dev50_qwen3_8b_20261202/llama_geval_20261202/；单 worker 裁判已顺序执行且本轮关闭连接重试，46 项检查通过，当前无实验运行。
+2026-12-03 已完成 CAM 原生输出契约与 unresolved_noise 修复，46 项检查通过；ConditionalQA 改用 train seed=42 均匀 50 题（均有答案）重跑七方法，FaithEval 沿用原 50 题重跑 CAM 并复用六基线。新增 400 条、832 次返回调用、805531 tokens；CAM 共 100 条无输出失败，ConditionalQA F1=34.92%、含条件 F1=1.15%，FaithEval 同题 26%→68%。总览位于 `results/cam_native_contract_dev50_qwen3_8b_20261203/overview.md`，G-eval 暂缓。
 
 ## 代码、运行与目录
 

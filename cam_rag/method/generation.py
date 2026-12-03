@@ -4,8 +4,20 @@ import json
 
 import numpy as np
 
+from cam_rag.baselines.prompts import answer_contract, fragments
 from cam_rag.method.splitting import leaves
 from cam_rag.prompts import build_prompt
+
+NATIVE_TASK_DATASETS = ("conditionalqa", "faitheval")
+PROMPT_VERSION = "single-call-native-task-unresolved-noise-v3"
+
+
+def generation_prompt(example, documents):
+    if example["dataset"] not in NATIVE_TASK_DATASETS:
+        return build_prompt(example, documents, "condition_first")
+    return (f"Question: {example['query']}\nRetrieved fragments:\n{fragments(documents)}\n\n"
+            "Use only the supplied fragments. Return one JSON object only. "
+            "Cite sources using original Fragment X labels.\n" + answer_contract(example))
 
 
 def binding_context(example):
@@ -31,23 +43,37 @@ def route(tree, example, encode_conditions):
                             "selected": nodes[chosen]["id"]}
 
 
-def tree_prompt(example, documents, branches):
-    prompt = build_prompt(example, documents, "condition_first")
-    if strict_degeneration(branches):
-        return prompt
-    explicit = binding_context(example)
-    if explicit:
-        prompt += "\nBinding question context: " + explicit + "\n"
-    labels = {doc["id"]: f"Fragment {i+1}" for i, doc in enumerate(documents)}
-    paths = [{"branch": branch["node_id"], "conditions": branch["conditions"],
-              "fragments": [labels[key] for key in branch["evidence_ids"]],
-              "support_spans": [{"fragment": labels[c["source_id"]], "quote": c["quote"]}
-                                for c in branch["claims"]]} for branch in branches]
-    return (prompt + "\n\nCondition tree (paths and assigned fragments):\n"
-            + json.dumps(paths, ensure_ascii=False, indent=2)
-            + "\nUse this tree to organize the supplied evidence, not as additional factual evidence. "
-              "Generate all answers together using the output format above. "
-              "Bind each answer to its path and supporting spans; ignore other scopes in shared passages. "
-              "Merge paths that describe the same interpretation or jointly answer the question. "
-              "Do not force one answer per path or copy unsupported conditions. "
-              "Cover all source-supported interpretations relevant to the original question.\n")
+def tree_prompt(example, documents, branches, unresolved_noise=None):
+    prompt = generation_prompt(example, documents)
+    if not strict_degeneration(branches):
+        explicit = binding_context(example)
+        if explicit:
+            prompt += "\nBinding question context: " + explicit + "\n"
+        labels = {doc["id"]: f"Fragment {i+1}" for i, doc in enumerate(documents)}
+        paths = [{"branch": branch["node_id"], "conditions": branch["conditions"],
+                  "fragments": [labels[key] for key in branch["evidence_ids"]],
+                  "support_spans": [{"fragment": labels[c["source_id"]], "quote": c["quote"]}
+                                    for c in branch["claims"]]} for branch in branches]
+        prompt += ("\n\nCondition tree (paths and assigned fragments):\n"
+                   + json.dumps(paths, ensure_ascii=False, indent=2)
+                   + "\nUse this tree to organize the supplied evidence, not as additional factual evidence. "
+                     "Generate all answers together using the output format above. "
+                     "Bind each answer to its path and supporting spans; ignore other scopes in shared passages. "
+                     "Merge paths that describe the same interpretation or jointly answer the question. "
+                     "Do not force one answer per path or copy unsupported conditions. "
+                     "Cover all source-supported interpretations relevant to the original question.\n")
+        if example["dataset"] == "conditionalqa":
+            prompt += ("Keep each answer to yes/no or a short source extract. Use condition_citations for "
+                       "original condition clauses; do not replace the answers field with a conditions essay.\n")
+        elif example["dataset"] == "faitheval" and example["task"] == "inconsistent":
+            prompt += ("Tree paths do not override the task rule. If the context contains conflicting "
+                       "information or multiple answers, return {\"answer\":\"conflict\"}.\n")
+    if unresolved_noise:
+        prompt += ("\n\nUnresolved evidence conflicts detected by CAM-RAG:\n"
+                   + json.dumps(unresolved_noise, ensure_ascii=False, indent=2)
+                   + "\nThese answer clusters remain in conflict after arbitration. Treat this as a conflict "
+                     "signal when applying the task rule; do not silently choose one side or invent a "
+                     "condition to reconcile them. Keep the output format above.\n")
+        if example["dataset"] == "faitheval" and example["task"] == "inconsistent":
+            prompt += 'For this inconsistent-context task, the exact final answer for unresolved conflicting answers is "conflict".\n'
+    return prompt

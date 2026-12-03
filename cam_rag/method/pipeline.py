@@ -13,9 +13,8 @@ from cam_rag.method.abduction import (JOINT_ABDUCTION_SCHEMA, joint_abduction_pr
 from cam_rag.method.claims import claim_prompt, claim_schema, materialize_claims
 from cam_rag.method.config import StageOutputError
 from cam_rag.method.conflicts import cluster_claims, smoothed_weights
-from cam_rag.method.generation import route, strict_degeneration, tree_prompt
+from cam_rag.method.generation import NATIVE_TASK_DATASETS, route, strict_degeneration, tree_prompt
 from cam_rag.method.splitting import SplitProposal, build_tree, leaves
-from cam_rag.prompts import build_prompt
 from cam_rag.structured import parse_structured
 
 
@@ -142,7 +141,6 @@ class CamPipeline:
                 selected = documents[:self.top_k]
                 trace["branches"] = [{"node_id": "root", "conditions": [],
                                       "evidence_ids": [d["id"] for d in selected]}]
-                prompt = build_prompt(example, selected, "condition_first")
             else:
                 selected_ids = set()
                 for node in nodes:
@@ -157,10 +155,17 @@ class CamPipeline:
                                                           "quote": claims[i]["quote"]} for i in node["indices"]
                                                          if claims[i]["source_id"] in chosen_ids]})
                 selected = [d for d in documents if d["id"] in selected_ids]
-                prompt = tree_prompt(example, selected, trace["branches"])
+            cluster_answers = {c["id"]: c["answer"] for c in trace["answer_clusters"]}
+            generation_conflicts = [{"cluster_pair": pair, "answers": [cluster_answers[c] for c in pair]}
+                                    for pair in trace["unresolved_noise"]]
+            trace.update(generation_contract="task_native" if example["dataset"] in NATIVE_TASK_DATASETS else "condition_first",
+                         unresolved_noise_forwarded=bool(generation_conflicts))
+            prompt = tree_prompt(example, selected, trace["branches"], generation_conflicts)
             _, response = request("tree_generation", prompt, self.config.generation_max_tokens)
+            # Recovery must accept the same native fields as the prompt, including a lone FaithEval answer.
+            parser_method = "flat" if example["dataset"] in NATIVE_TASK_DATASETS else "cam_rag"
             prediction, _ = parse_structured(response["text"], selected, example["dataset"],
-                                             "cam_rag", response["finish_reason"])
+                                             parser_method, response["finish_reason"])
             if prediction["parse_error"]:
                 raise StageOutputError("Tree generation: " + prediction["parse_error"])
             trace["status"] = "complete"

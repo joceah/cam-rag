@@ -88,7 +88,7 @@ ConditionalQA 按原网页 HTML 元素构成证据块，附带上级标题，保
 | `method/conflicts.py` | 按答案归一化或余弦相似度聚类；使用 complete-link，避免相似链串联合并；对每个答案簇的总权重做 log 平滑 |
 | `method/abduction.py` | 按簇总权重选 Top-4 代表（同分稳定），一题最多一次联合请求；一次输出每簇条件/引文/日期和簇间三向关系，本地逐项校验后转为原有 MDL 提案；不发送溯因 Schema |
 | `method/splitting.py` | 基于答案簇分布计算 Shannon 数据比特数；按锚点和支撑片段到条件的相似度软分配，严格正 MDL 增益才分裂 |
-| `method/generation.py` | 无分裂恢复原始 Dense Top-K / CF Prompt；有分裂时按显式 scenario/date/location 路由到一叶，欠指定问题保留全部叶，始终只有一个最终生成阶段，截断时由统一客户端重试一次 |
+| `method/generation.py` | 无分裂恢复原始 Dense Top-K；ConditionalQA/FaithEval 始终复用论文基线的任务原生答案契约，其他任务沿用 CF Prompt；有分裂时按显式 scenario/date/location 路由，最终生成保留未解决冲突信号，截断时由统一客户端重试一次 |
 | `method/pipeline.py` | 串接上述阶段，保存簇、仲裁、每个候选分裂的比特项、原始阶段响应和成本；本地模型编码共用锁 |
 
 以下细节是明确的初版工程约定，不是已验证最优参数：
@@ -106,7 +106,7 @@ DeltaL = L_data(parent) - L_data(left) - L_data(right) - lambda * L_model
 
 `tokens` 采用固定的 Unicode 单词/标点切分，作为文档公式中的可复现计数约定。总权重守恒时，数据压缩项等于加权互信息、非负（允许浮点误差）；选择净增益最大的候选，且仅在 `DeltaL > 0` 时分裂。树保存 `parent_data_bits/left_data_bits/right_data_bits/data_gain_bits/model_bits/penalty_bits/gain`，不再使用平均矛盾率冒充熵。
 
-**严格退化的边界：** 判断完整树的叶节点，而不是路由后叶数；未分裂时无论是否有显式场景，都恢复仲裁前的 Dense Top-K、原始 CF Prompt、普通 JSON 解析及相同的最终生成预算。由此，无分裂样本不应用前端过滤；FaithEval-Inconsistent 的冲突信号沿用 CF 的 `conflict` 指令。该协议保证相同输入和调用方式，不保证两次模型输出、分数相同或 CAM 效果必然优于基线。簇代表、引文子串校验、log 平滑和正 MDL 增益也不构成语义正确或抗噪性能证明。
+**未分裂退化的边界：** 判断完整树的叶节点，而不是路由后叶数；未分裂时无论是否有显式场景，都恢复仲裁前的 Dense Top-K 及相同的最终生成预算。ConditionalQA/FaithEval 在分裂与退化路径均复用 `baselines.prompts.answer_contract`：前者输出短 `answers` 与原始条件片段 `condition_citations`，后者输出原生 `answer`，Inconsistent 冲突使用精确 `conflict`。其他任务保留 CF 契约。`unresolved_noise` 非空时，最终提示携带簇对及候选答案，退化不再丢弃该冲突信号；该信号不直接覆盖模型答案。未分裂样本仍不应用前端文档过滤。该协议不保证 CAM 效果优于基线；簇代表、引文校验、log 平滑和正 MDL 增益也不构成语义正确或抗噪性能证明。
 
 开发观察与后续事项：先前引文整题失败问题已通过逐 Claim、逐提案拒收修复。当前真实对照保留 677 条 Claim、拒收 153 条，接收 52 条关系（14 条为 Conditional 冲突），其中只有 6 题经 MDL 分裂；通过字面检查不代表语义已验证，联合 JSON 格式问题仍需解决。Exp 2 尚未运行；无分裂退化恢复已过滤噪声的风险仍待核对 `excluded` 与最终 `evidence_ids`。
 
@@ -135,6 +135,22 @@ bash scripts/run_baselines.sh \
 ```
 
 [基线方法、论文/官方代码依据与复现边界](docs/baselines.md)说明三项新增方法的阶段、显式参数和成本统计。FaithfulRAG 另需准备 NLTK `punkt_tab`，并加载固定版本 MiniLM 对齐模型；多阶段 `--prepare-only` 只生成初始请求。
+
+同一 50 题的七方法运行完成后，可将既有 CAM/CF 与五项新基线离线合并。下面的入口核对题号和关键运行参数，保存合并预测、proxy 指标、完整阶段成本及来源配置，不调用生成模型或 G-eval：
+
+```bash
+python -m cam_rag.baseline_report \
+  --runs results/cam_rag_v2_dev50_qwen3_8b_20261202/generation \
+         results/full_baselines_dev50_qwen3_8b_20261202/generation \
+  --ids-file configs/validation_condambigqa_50.json \
+  --output-dir results/full_baselines_dev50_qwen3_8b_20261202/comparison
+```
+
+`build_data.sample_dev` 可从单个有标注的规范化文件均匀无放回抽样（显式 `--count`、`--seed`、`--input`、`--output`），按原始顺序保存题号，已有清单不覆盖。`configs/validation_conditionalqa_50.json` 与 `configs/validation_faitheval_inconsistent_50.json` 均使用 seed=42；ConditionalQA 从 dev 的 285 题中抽到 49 题有答案、1 题不可回答，FaithEval-Inconsistent 从 test 的 1500 题中抽取 50 题作开发集。
+
+这两个新开发集的七方法实验使用显式 `configs/baselines_mining_2048.json`，将全部样本的 Faithful 挖掘预算统一设为 2048，最终回答预算仍为 2048。`cam_rag.baseline_report` 按数据集分别输出 CondAmbigQA proxy、ConditionalQA EM/F1 及带条件指标、FaithEval-Inconsistent 关键词指标；汇总不调用额外 LLM 裁判。
+
+任务原生契约修复后的 ConditionalQA 开发清单改为 `configs/validation_conditionalqa_train_50.json`：从 train 的 2338 题中 seed=42 均匀抽 50 题，实际均有答案；原 dev 清单保留供复现，不与新 train 清单计算前后分差。FaithEval 沿用原 50 题。CAM 使用 `single-call-native-task-unresolved-noise-v3`，两组各重新生成 50 题；新 ConditionalQA 清单同时重跑六项基线，FaithEval 复用既有基线。结果位于 `results/cam_native_contract_dev50_qwen3_8b_20261203/`，G-eval 继续暂缓。
 
 默认输入仅为 CondAmbigQA、ConditionalQA dev、FaithEval-Inconsistent。Counterfactual、Unanswerable、SituatedQA 的读取和评分能力保留，可通过 `--input` 显式指定，不作为 V2 默认主线。`--prepare-only` 仅适用于基线，仍会运行本地检索；不是本轮执行的检查。GPU、代理、服务地址和密钥均通过显式参数或环境变量指定，不硬编码个人运行时。
 
