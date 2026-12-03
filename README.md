@@ -88,7 +88,7 @@ ConditionalQA 按原网页 HTML 元素构成证据块，附带上级标题，保
 | `method/conflicts.py` | 按答案归一化或余弦相似度聚类；使用 complete-link，避免相似链串联合并；对每个答案簇的总权重做 log 平滑 |
 | `method/abduction.py` | 按簇总权重选 Top-4 代表（同分稳定），一题最多一次联合请求；一次输出每簇条件/引文/日期和簇间三向关系，本地逐项校验后转为原有 MDL 提案；不发送溯因 Schema |
 | `method/splitting.py` | 基于答案簇分布计算 Shannon 数据比特数；按锚点和支撑片段到条件的相似度软分配，严格正 MDL 增益才分裂 |
-| `method/generation.py` | 无分裂恢复原始 Dense Top-K；ConditionalQA/FaithEval 始终复用论文基线的任务原生答案契约，其他任务沿用 CF Prompt；有分裂时按显式 scenario/date/location 路由，最终生成保留未解决冲突信号，截断时由统一客户端重试一次 |
+| `method/generation.py` | ConditionalQA 未分裂时逐字复用 Flat Prompt；显式上下文路由分差小于 0.05 时保留全部叶节点；分裂路径以树高亮组织证据，最终输出按任务契约生成 |
 | `method/pipeline.py` | 串接上述阶段，保存簇、仲裁、每个候选分裂的比特项、原始阶段响应和成本；本地模型编码共用锁 |
 
 以下细节是明确的初版工程约定，不是已验证最优参数：
@@ -106,9 +106,11 @@ DeltaL = L_data(parent) - L_data(left) - L_data(right) - lambda * L_model
 
 `tokens` 采用固定的 Unicode 单词/标点切分，作为文档公式中的可复现计数约定。总权重守恒时，数据压缩项等于加权互信息、非负（允许浮点误差）；选择净增益最大的候选，且仅在 `DeltaL > 0` 时分裂。树保存 `parent_data_bits/left_data_bits/right_data_bits/data_gain_bits/model_bits/penalty_bits/gain`，不再使用平均矛盾率冒充熵。
 
-**未分裂退化的边界：** 判断完整树的叶节点，而不是路由后叶数；未分裂时无论是否有显式场景，都恢复仲裁前的 Dense Top-K 及相同的最终生成预算。ConditionalQA/FaithEval 在分裂与退化路径均复用 `baselines.prompts.answer_contract`：前者输出短 `answers` 与原始条件片段 `condition_citations`，后者输出原生 `answer`，Inconsistent 冲突使用精确 `conflict`。其他任务保留 CF 契约。`unresolved_noise` 非空时，最终提示携带簇对及候选答案，退化不再丢弃该冲突信号；该信号不直接覆盖模型答案。未分裂样本仍不应用前端文档过滤。该协议不保证 CAM 效果优于基线；簇代表、引文校验、log 平滑和正 MDL 增益也不构成语义正确或抗噪性能证明。
+**未分裂退化的边界：** 判断完整树的叶节点，而不是路由后叶数；未分裂时恢复仲裁前的 Dense Top-K。ConditionalQA 最终 Prompt 与相同证据下的 Flat 逐字一致，不附加 reasoning、树、场景补充或冲突信号；trace 如实标记 `generation_contract=flat`。FaithEval 保留原生 `answer` 与 `unknown/conflict` 规则，其他任务保留 CF 契约；这些路径及 ConditionalQA 分裂路径继续传递非空 `unresolved_noise`。最终生成预算仍由原配置控制。
 
-ConditionalQA 的七种方法现共享额外前提规则：仅在答案依赖场景未提及的前提时填写 `condition_citations`，只允许原始 `Fragment X` 编号；无额外条件必须为 `[]`。CAM 两条路径均在 `answers` 前输出 1–2 句 `reasoning` 核对场景与证据，保留于原始响应/trace，不参与评分。显式场景路由仍按余弦最高分选单叶；最终提示只允许该场景适用的答案，排除不适用分支、背景事实和中间步骤。CAM Prompt 版本为 `single-call-native-scenario-reasoning-v4`；该修改仅完成离线协议与已保存真实样本验证，尚未调用模型生成新结果，下方 v3 实验成绩保持原样。
+**分裂路径的证据保留：** 显式上下文与叶路径的最高、次高余弦分差 `< 0.05` 时，按得分稳定降序返回全部叶，标记 `soft_all_branches`；其余情况保持最高分单叶，无显式上下文仍保留全部叶。最终证据为路由叶的全部来源与原始 Dense Top-K 中未被仲裁彻底移除的来源并集，按原检索顺序排列；同一文档尚有 active Claim 或完全没有 Claim 时保留，仅全部 Claim 被移除的文档不进入 Dense 补充。树是结构化高亮，不限制模型只能使用路径内证据。
+
+ConditionalQA 七方法仍共享额外前提引用规则；CAM 仅在分裂路径的 `answers` 前输出简短 `reasoning`，未分裂时遵循上述 Flat 契约。Prompt 版本为 `soft-routing-topk-flat-degeneration-v5`。运行时各阶段统一取首个完整 JSON 对象，忽略尾随文本/多余对象，但仍校验字段、笔记完整性并拒绝 `finish_reason=length`；解析器版本为 `first-complete-json-object-v2`。既有 v4 实跑见 `results/conditionalqa_train50_contract_v4_qwen3_8b_20261203/overview.md`；本次 v5 仅做离线验证，未调用模型或重算旧实验成绩。
 
 开发观察与后续事项：先前引文整题失败问题已通过逐 Claim、逐提案拒收修复。当前真实对照保留 677 条 Claim、拒收 153 条，接收 52 条关系（14 条为 Conditional 冲突），其中只有 6 题经 MDL 分裂；通过字面检查不代表语义已验证，联合 JSON 格式问题仍需解决。Exp 2 尚未运行；无分裂退化恢复已过滤噪声的风险仍待核对 `excluded` 与最终 `evidence_ids`。
 

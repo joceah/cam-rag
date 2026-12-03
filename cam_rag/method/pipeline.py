@@ -15,7 +15,7 @@ from cam_rag.method.config import StageOutputError
 from cam_rag.method.conflicts import cluster_claims, smoothed_weights
 from cam_rag.method.generation import NATIVE_TASK_DATASETS, route, strict_degeneration, tree_prompt
 from cam_rag.method.splitting import SplitProposal, build_tree, leaves
-from cam_rag.structured import parse_structured
+from cam_rag.structured import first_json_object, parse_structured
 
 
 class CamPipeline:
@@ -64,11 +64,10 @@ class CamPipeline:
             if response["finish_reason"] == "length":
                 raise StageOutputError(f"{stage}: truncated at {budget} output tokens")
             try:
-                data = json.loads(response["text"])
+                data = first_json_object(response["text"])
                 validate(data, validation_schema)
-            except (json.JSONDecodeError, ValidationError) as error:
-                detail = error.message if isinstance(error, ValidationError) else error.msg
-                raise StageOutputError(f"{stage}: invalid structured output: {detail}") from error
+            except ValidationError as error:
+                raise StageOutputError(f"{stage}: invalid structured output: {error.message}") from error
             return data, response
 
         try:
@@ -145,7 +144,7 @@ class CamPipeline:
                 selected_ids = set()
                 for node in nodes:
                     source_ids = set(node["evidence_ids"])
-                    docs = [d for d in documents if d["id"] in source_ids][:self.top_k]
+                    docs = [d for d in documents if d["id"] in source_ids]
                     chosen_ids = {d["id"] for d in docs}
                     selected_ids.update(chosen_ids)
                     trace["branches"].append({"node_id": node["id"], "conditions": node["conditions"],
@@ -154,16 +153,20 @@ class CamPipeline:
                                                           "source_id": claims[i]["source_id"],
                                                           "quote": claims[i]["quote"]} for i in node["indices"]
                                                          if claims[i]["source_id"] in chosen_ids]})
+                fully_excluded = {c["source_id"] for c in claims} - {claims[i]["source_id"] for i in active}
+                selected_ids.update(d["id"] for d in documents[:self.top_k] if d["id"] not in fully_excluded)
                 selected = [d for d in documents if d["id"] in selected_ids]
             cluster_answers = {c["id"]: c["answer"] for c in trace["answer_clusters"]}
             generation_conflicts = [{"cluster_pair": pair, "answers": [cluster_answers[c] for c in pair]}
                                     for pair in trace["unresolved_noise"]]
-            trace.update(generation_contract="task_native" if example["dataset"] in NATIVE_TASK_DATASETS else "condition_first",
-                         unresolved_noise_forwarded=bool(generation_conflicts))
+            flat_degeneration = degenerate and example["dataset"] == "conditionalqa"
+            trace.update(generation_contract="flat" if flat_degeneration else
+                         "task_native" if example["dataset"] in NATIVE_TASK_DATASETS else "condition_first",
+                         unresolved_noise_forwarded=bool(generation_conflicts) and not flat_degeneration)
             prompt = tree_prompt(example, selected, trace["branches"], generation_conflicts)
             _, response = request("tree_generation", prompt, self.config.generation_max_tokens)
-            # ConditionalQA's brief reasoning precedes answers in the saved raw response/trace;
-            # like FaithfulRAG's reason field, it is not part of the scored answer fields.
+            # ConditionalQA adds brief reasoning only on the split path; unsplit uses Flat exactly.
+            # Reasoning remains in the saved raw response/trace and is not part of scored answers.
             # Recovery must accept the same native fields as the prompt, including a lone FaithEval answer.
             parser_method = "flat" if example["dataset"] in NATIVE_TASK_DATASETS else "cam_rag"
             prediction, _ = parse_structured(response["text"], selected, example["dataset"],

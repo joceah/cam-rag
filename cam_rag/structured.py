@@ -1,6 +1,6 @@
-"""Content-preserving JSON recovery and schemas for new structured requests.
+"""First-complete-object JSON decoding and schemas for structured requests.
 
-Legacy parse_prediction stays unchanged so saved baseline runs remain reproducible.
+Legacy parse_prediction remains available; runtime callers use the versioned policy below.
 No reference answer is consulted, and missing/truncated content is never completed.
 """
 
@@ -8,6 +8,8 @@ import json
 import re
 
 from cam_rag.prompts import parse_prediction
+
+PARSER_VERSION = "first-complete-json-object-v2"
 
 
 def prediction_schema(dataset, method, fragments):
@@ -53,55 +55,28 @@ def json_blocks(text):
         cursor = end
 
 
+def first_json_object(text):
+    """Ignore prose and trailing data; never complete a malformed JSON value."""
+    return next((value for _, _, value in json_blocks(text) if isinstance(value, dict)), None)
+
+
 def parse_structured(text, documents, dataset, method, finish_reason=None):
-    """Parse only a whole value or an unambiguous final object at the response end."""
-    original = parse_prediction(text, documents, finish_reason)
-    if not original["parse_error"] or finish_reason == "length":
-        return original, "original"
-
-    def normalize(value):
-        if isinstance(value, list) and dataset in ("conditionalqa", "condambigqa"):
-            if any(not isinstance(v, dict) or "conditions" in v or "answers" in v for v in value):
-                return None
-            value = {"conditions" if method in ("condition_first", "cam_rag") else "answers": value}
-        if not isinstance(value, dict):
-            return None
-        value = dict(value)
-        answer = value.get("answer")
-        if isinstance(answer, (int, float)) and not isinstance(answer, bool):
-            value["answer"] = str(answer)
-        if dataset in ("faitheval", "situatedqa"):
-            if not isinstance(value.get("answer"), str):
-                return None
-            if method in ("condition_first", "cam_rag") and not isinstance(value.get("conditions"), list):
-                return None
-        else:
-            key = "conditions" if method in ("condition_first", "cam_rag") else "answers"
-            if not isinstance(value.get(key), list):
-                return None
-        parsed = parse_prediction(json.dumps(value, ensure_ascii=False), documents)
-        return parsed if not parsed["parse_error"] else None
-
-    try:
-        whole = json.loads(text.strip())
-    except json.JSONDecodeError:
-        whole = None
-    normalized = normalize(whole)
-    if normalized is not None:
-        return normalized, "whole_value_normalization"
-    candidates = []
-    for start, end, value in json_blocks(text):
-        parsed = normalize(value)
-        if parsed is not None:
-            candidates.append((start, end, parsed))
-    tails = [v for v in candidates if not text[v[1]:].strip().strip("`").strip()]
-    distinct = {json.dumps(v[2], sort_keys=True) for v in candidates}
-    if len(distinct) == 1 and len(tails) == 1:
-        return tails[0][2], "unique_final_object_at_end"
-    markers = list(re.finditer(
-        r"(?im)(?:final\s+(?:task\s+)?answer|the\s+final\s+(?:task\s+)?answer\s+is)\s*[:：]", text))
-    if markers:
-        final = [v for v in tails if v[0] >= markers[-1].end()]
-        if len(final) == 1:
-            return final[0][2], "explicit_final_marker"
-    return original, "unresolved"
+    """Use the first complete object, retaining native bare-list/numeric adapters."""
+    if finish_reason == "length":
+        return parse_prediction(text, documents, finish_reason), "original"
+    data = first_json_object(text)
+    strategy = "first_complete_object"
+    if data is None:
+        try:
+            value, _ = json.JSONDecoder().raw_decode(text.lstrip())
+        except json.JSONDecodeError:
+            return parse_prediction(text, documents), "unresolved"
+        if (dataset not in ("conditionalqa", "condambigqa") or not isinstance(value, list)
+                or any(not isinstance(v, dict) or "conditions" in v or "answers" in v for v in value)):
+            return parse_prediction(text, documents), "unresolved"
+        data = {"conditions" if method in ("condition_first", "cam_rag") else "answers": value}
+        strategy = "whole_value_normalization"
+    answer = data.get("answer")
+    if isinstance(answer, (int, float)) and not isinstance(answer, bool):
+        data["answer"] = str(answer)
+    return parse_prediction(json.dumps(data, ensure_ascii=False), documents), strategy

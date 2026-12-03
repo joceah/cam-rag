@@ -11,7 +11,7 @@ import numpy as np
 from cam_rag.baselines import PAPER_BASELINES
 from cam_rag.baselines.config import BaselineConfig
 from cam_rag.baselines.faithful import select_aligned, sentence_chunks
-from cam_rag.baselines.pipeline import PaperBaselinePipeline
+from cam_rag.baselines.pipeline import PaperBaselinePipeline, output_object
 from cam_rag.baselines.prompts import (CONDITIONAL_CITATION_RULES, astute_answer_prompt, chain_of_note_prompt,
                                        faithful_answer_prompt)
 from cam_rag.method.generation import tree_prompt
@@ -59,6 +59,10 @@ class PaperBaselineTests(unittest.TestCase):
                           lambda e: astute_answer_prompt(e, "INITIAL", "PREVIOUS"),
                           lambda e: faithful_answer_prompt(e, docs, [])):
                 self.assertEqual(build(example), build(changed))
+
+    def test_stage_json_uses_first_complete_object_with_extra_data(self):
+        facts = {"facts": [self.documents[0]["text"][:80]]}
+        self.assertEqual(output_object(json.dumps(facts) + '}\n{"facts":[]}'), facts)
 
     def test_con_notes_are_required_in_original_order_and_citations_map_back(self):
         docs = list(reversed(self.documents))

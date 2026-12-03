@@ -18,7 +18,7 @@ from cam_rag.client import ChatClient, TRUNCATION_RETRY_POLICY
 from cam_rag.evaluate import score, summarize
 from cam_rag.prompts import build_prompt
 from cam_rag.retrieval import DEFAULT_MODEL, DenseRetriever
-from cam_rag.structured import parse_structured
+from cam_rag.structured import PARSER_VERSION, parse_structured
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BASELINES = ("flat", "mmr", "condition_first")
@@ -199,14 +199,14 @@ def main():
         config["cam_cluster_pair_policy"] = "joint-top-clusters-by-total-weight-v1"
         config["cam_claim_validation_policy"] = "whitespace-normalized-per-claim-rejection-v1"
         config["cam_abduction_error_policy"] = "per-proposal-stage-output-error-rejection-v1"
-        config["cam_response_parser"] = "whole-value-or-unambiguous-final-object-v1"
+        config["cam_response_parser"] = PARSER_VERSION
         from cam_rag.method.generation import PROMPT_VERSION
         config["cam_prompt_version"] = PROMPT_VERSION
         config["cam_abduction_prompt_version"] = "single-call-top4-joint-explicit-json-booleans-v2"
         config["cam_replay_policy"] = "V2-only-identical-stage-prompt-budget-wire-and-validation-schemas"
     config.update({"embedding_revision": retriever.revision, "temperature": 0,
                    "client_retry_policy": TRUNCATION_RETRY_POLICY,
-                   "response_parser": "whole-value-or-unambiguous-final-object-v1",
+                   "response_parser": PARSER_VERSION,
                    "prompt_version": "conditionalqa-extra-premise-citations-v3",
                    "conditionalqa_alignment": "maximum-weight-assignment-equivalent-to-official-permutations",
                    "examples": count, "mode": "prepared" if args.prepare_only else "generation"})

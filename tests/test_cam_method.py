@@ -41,7 +41,7 @@ class CamMethodTests(unittest.TestCase):
                 self.assertIn(answer_contract(example), prompt)
                 self.assertNotIn('"conditions":', prompt)
 
-    def test_unsplit_explicit_scenario_uses_native_short_answers_and_clause_citations(self):
+    def test_unsplit_conditionalqa_uses_exact_flat_prompt_even_with_noise(self):
         example = real_example("conditionalqa/dev.jsonl")
         docs = example["evidence"][:5]
         branches = [{"node_id": "root", "conditions": [], "evidence_ids": [d["id"] for d in docs]}]
@@ -51,9 +51,10 @@ class CamMethodTests(unittest.TestCase):
         self.assertIn(answer_contract(example), prompt)
         self.assertIn('"condition_citations":', prompt)
         self.assertNotIn('"conditions":', prompt)
-        self.assertLess(prompt.index('"reasoning"'), prompt.index('"answers"'))
-        self.assertIn("one or two concise sentences", prompt)
-        self.assertIn("Do not list inapplicable branches", prompt)
+        self.assertEqual(prompt, build_prompt(example, docs, "flat"))
+        self.assertNotIn('First field: "reasoning"', prompt)
+        noisy = tree_prompt(example, docs, branches, [{"cluster_pair": ["Y1", "Y2"], "answers": ["yes", "no"]}])
+        self.assertEqual(noisy, prompt)
 
     def test_split_tree_preserves_native_contract_and_global_fragment_labels(self):
         for source in ("conditionalqa/train.jsonl", "faitheval/inconsistent/test.jsonl"):
@@ -90,6 +91,18 @@ class CamMethodTests(unittest.TestCase):
         self.assertEqual([node["id"] for node in chosen], ["right"])
         self.assertEqual(trace["mode"], "explicit_context")
         self.assertEqual(trace["selected"], "right")
+
+    def test_close_routing_scores_return_all_leaves_in_stable_descending_order(self):
+        example = real_example("conditionalqa/dev.jsonl")
+        tree = {"children": [{"id": name, "conditions": [name], "children": []}
+                             for name in ("low", "runner_up", "best")]}
+        for scores, expected, mode in (([0.1, 0.70, 0.74], ["best", "runner_up", "low"], "soft_all_branches"),
+                                       ([0.0, 0.0, 0.05], ["best"], "explicit_context"),
+                                       ([0.1, 0.7, 0.7], ["runner_up", "best", "low"], "soft_all_branches")):
+            with self.subTest(scores=scores):
+                chosen, trace = route(tree, example, lambda texts: np.array([[1.], *[[s] for s in scores]]))
+                self.assertEqual([node["id"] for node in chosen], expected)
+                self.assertEqual(trace["mode"], mode)
 
     def test_tree_context_shares_global_fragment_labels(self):
         example = real_example("condambigqa/train.jsonl")
@@ -143,18 +156,31 @@ class CamMethodTests(unittest.TestCase):
         self.assertEqual([n["indices"] for n in tree["children"]], [[0, 2], [1, 2]])
         self.assertAlmostEqual(sum(n["weight"] for n in tree["children"]), tree["weight"])
 
-    def test_real_saved_response_recovery_and_ambiguity(self):
+    def test_real_saved_response_first_object_policy_and_truncation(self):
         rows = json.loads((ROOT / "tests/fixtures/real_llama_parse_failures.json").read_text(encoding="utf-8"))
         expected = {"conditionalqa:v1_0:dev:89": "", "faitheval:inconsistent:test:1405": "248.48",
                     "faitheval:inconsistent:test:18": "conflict"}
         for row in rows:
             prediction, _ = parse_structured(row["raw_response"], [{"id": i} for i in row["evidence_ids"]],
                                              row["dataset"], row["method"], row["finish_reason"])
-            if row["id"] in expected:
+            if row["finish_reason"] != "length":
                 self.assertIsNone(prediction["parse_error"], row["id"])
-                self.assertEqual(prediction["final_answer"], expected[row["id"]])
+                if row["id"] in expected:
+                    self.assertEqual(prediction["final_answer"], expected[row["id"]])
             else:
                 self.assertIsNotNone(prediction["parse_error"], row["id"])
+
+    def test_first_json_object_wins_over_trailing_text_and_later_answers(self):
+        example = real_example("faitheval/inconsistent/test.jsonl")
+        for suffix in ("}", " trailing explanation", '\n{"answer":"Hulu"}'):
+            prediction, strategy = parse_structured('{"answer":"Sky"}' + suffix,
+                                                     example["evidence"], "faitheval", "flat", "stop")
+            self.assertIsNone(prediction["parse_error"])
+            self.assertEqual(prediction["final_answer"], "Sky")
+            self.assertEqual(strategy, "first_complete_object")
+        prediction, _ = parse_structured('{"notes":[]}\n{"answer":"conflict"}',
+                                          example["evidence"], "faitheval", "flat", "stop")
+        self.assertIsNotNone(prediction["parse_error"])
 
     def test_mdl_hand_calculated_boundary_and_mass_conservation(self):
         example = real_example("faitheval/inconsistent/test.jsonl")

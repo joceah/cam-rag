@@ -40,7 +40,7 @@ Flat/MMR 位于 `cam_rag/retrieval.py` 和 `cam_rag/prompts.py`，此次核查�
 
 - 三项新增方法均使用与 Flat 相同且顺序一致的 Dense Top-K。模型、检索器、Top-K 和最终输出预算由运行参数控制；这不是原论文各自检索语料和模型下的整套数值复现。Astute 原实验的反向文档呈现未采用，以维持本项目统一证据顺序。
 - 提示词按原方法语义重新编写，最终输出采用现有任务 JSON。CoN 的笔记、Astute 的来源分组和候选、FaithfulRAG 的全部中间结果记录在 `baseline_trace`。FaithEval 维持原生 `unknown/conflict/counterfactual` 规则；CondAmbigQA 最多三个答案；ConditionalQA 保留条件引文，但不追加 Condition-First 前置步骤。
-- ConditionalQA 全部七种方法共享额外前提规则：只有答案依赖用户场景未提及的前提时才填 `condition_citations`，只允许 `Fragment X` 编号，无额外条件必须为 `[]`；Flat/MMR 同步显式输出该字段，CF 保留自身前置步骤和输出结构。论文基线协议更新为 `paper-inference-json-conditional-premises-v2`，旧实验结果不改写。
+- ConditionalQA 全部七种方法共享额外前提规则：只有答案依赖用户场景未提及的前提时才填 `condition_citations`，只允许 `Fragment X` 编号，无额外条件必须为 `[]`；Flat/MMR 同步显式输出该字段，CF 保留自身前置步骤和输出结构。论文基线协议为 `paper-inference-json-first-object-v3`，与其余运行路径统一使用 `first-complete-json-object-v2`：取首个完整对象后校验字段，不因尾随文本或多余对象拒收，也不跳过首对象去选择后面的答案；截断、缺失笔记和非法字段仍判失败。旧实验结果不改写。
 - 默认参数在 `configs/baselines.json`；FaithfulRAG 使用固定 MiniLM revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`。预算：Faithful 挖掘每阶段 1000、Astute 内部生成/中间整合 1024；最后阶段均用 `--max-tokens`，默认 2048。多阶段方法总预算高于单调用方法，应报告完整成本。
 - 新增 ConditionalQA/FaithEval-Inconsistent 各 50 题开发实验显式使用 `configs/baselines_mining_2048.json`，所有题的 Faithful 挖掘预算统一为 2048；该变体和原 1000-token 配置分别保存。
 - `stage_requests` 统计算法生成阶段，`llm_calls` 统计全部实际生成请求，`usage` 合计所有阶段及客户端截断重试。只在截断时沿用仓库统一的一次重试策略；中间 JSON 无效或重试后仍截断时保存错误并计零，HTTP/连接错误直接中止，不偷偷退化成 Flat。空 self-facts 或空上下文会明确留下空对齐结果，最终仍接收完整原上下文。

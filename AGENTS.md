@@ -13,7 +13,7 @@
 下面的当前阶段允许你实时更新，但是必须要简洁明了，尽量几句话就概述完，不要长篇大论
 
 ## 当前阶段
-2026-12-03 已收紧 ConditionalQA 七方法的额外前提引用规则，CAM 新增 answers 前的简短 reasoning，并限定显式场景适用答案（Prompt v4）。49 项检查通过，已用保存的 50 题核对新提示，12 道分裂题原本均已路由到单一最高分叶；本轮未调用模型，旧实验未改写。上一轮总览仍在 `results/cam_native_contract_dev50_qwen3_8b_20261203/overview.md`，新契约效果与 G-eval 均待验证。
+2026-12-03 已实现 v5：路由分差 <0.05 保留全部叶，分裂证据合并全量路由来源与未彻底剔除 Dense Top-K，ConditionalQA 未分裂逐字复用 Flat；运行时统一首个完整 JSON 对象解析。53 项检查通过；已保存样本中 39 条 Flat Prompt 完全一致、11 条分裂有 7 条触发软路由，21 条 CF Extra data 均可离线解析。本轮未调用模型或改写旧成绩，v4 结果仍在 `results/conditionalqa_train50_contract_v4_qwen3_8b_20261203/overview.md`，G-eval 暂缓。
 
 ## 代码、运行与目录
 

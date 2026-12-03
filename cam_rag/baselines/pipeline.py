@@ -9,15 +9,15 @@ from cam_rag.baselines.prompts import (
     chain_of_note_prompt, consolidation_format, faithful_answer_prompt, faithful_context_prompt,
     faithful_facts_prompt, faithful_knowledge_prompt,
 )
-from cam_rag.structured import json_blocks, parse_structured
+from cam_rag.structured import first_json_object, parse_structured
 
 
 def output_object(text):
-    """Accept one complete JSON object, optionally surrounded by prose or a fence."""
-    blocks = list(json_blocks(text))
-    if len(blocks) != 1 or not isinstance(blocks[0][2], dict) or text[blocks[0][1]:].strip().strip("`").strip():
+    """Use the shared first-complete-object policy before stage validation."""
+    data = first_json_object(text)
+    if data is None:
         raise BaselineOutputError("Expected one complete JSON object")
-    return blocks[0][2]
+    return data
 
 
 def validate_groups(data, documents, final=False):

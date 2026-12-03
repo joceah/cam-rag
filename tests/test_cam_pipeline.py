@@ -7,6 +7,7 @@ import json
 import unittest
 from itertools import combinations
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -163,25 +164,52 @@ class CamPipelineTests(unittest.TestCase):
         self.assertTrue(result["cam_trace"]["strict_degeneration"])
         self.assertEqual(result["evidence_ids"], [d["id"] for d in docs])
         self.assertIn(answer_contract(example), client.calls[-1]["prompt"])
+        self.assertEqual(client.calls[-1]["prompt"], build_prompt(example, retriever.documents, "flat"))
+        self.assertEqual(result["cam_trace"]["generation_contract"], "flat")
         self.assertFalse(result["cam_trace"]["unresolved_noise_forwarded"])
         self.assertEqual(result["prediction"]["answers"], [])
 
-    def test_conditional_reasoning_precedes_answers_without_changing_native_scoring(self):
+    def test_conditional_flat_degeneration_preserves_native_scoring(self):
         with (ROOT / "data/normalized/conditionalqa/train.jsonl").open(encoding="utf-8") as source:
             example = next(r for r in map(json.loads, source) if r["id"] == "conditionalqa:v1_0:train:356")
         doc = next(d for d in example["evidence"] if d["id"] == "P10")
-        response = {"reasoning": "The stated hobby use matches the exemption in the evidence.",
-                    "answers": [{"answer": "no", "citations": ["Fragment 1"], "condition_citations": []}]}
+        response = {"answers": [{"answer": "no", "citations": ["Fragment 1"], "condition_citations": []}]}
         client = ScriptedClient([{doc["id"]: []}, response])
         result = CamPipeline(OfflineRetriever([doc]), client, CamConfig(), 1, 20).run(example)
         self.assertEqual(result["cam_trace"]["status"], "complete")
         final = result["cam_trace"]["calls"][-1]
         saved = json.loads(final["response"]["text"])
-        self.assertEqual(list(saved), ["reasoning", "answers"])
-        self.assertEqual(saved["reasoning"], response["reasoning"])
-        self.assertIn(response["reasoning"], result["raw_response"])
+        self.assertEqual(list(saved), ["answers"])
+        self.assertEqual(final["prompt"], build_prompt(example, [doc], "flat"))
+        self.assertNotIn('First field: "reasoning"', final["prompt"])
         self.assertEqual(result["prediction"]["answers"][0]["condition_evidence_ids"], [])
         self.assertEqual(score(example, result["prediction"])["F1_with_conditions"], 1.0)
+
+    def test_split_evidence_unions_all_leaf_sources_with_nonexcluded_dense_topk(self):
+        # Native passages isolate pooling from the separately tested arbitration/routing logic.
+        docs = self.example["evidence"][:7]
+        extraction = {d["id"]: [{"answer": "same", "statement": d["text"][:80], "quote": d["text"][:80]}]
+                      for d in docs if d != docs[2]}
+        extraction[docs[0]["id"]].append({"answer": "same", "statement": docs[0]["text"][:60],
+                                          "quote": docs[0]["text"][:60]})
+        extraction[docs[2]["id"]] = []
+        # Claims: document 0 has indices 0/1, document 1 has 2, documents 3..6 have 3..6.
+        active = [0, 3, 4, 5, 6]
+        excluded = [{"index": 1, "by": 0, "reason": "scripted"},
+                    {"index": 2, "by": 3, "reason": "scripted"}]
+        chosen = {"id": "chosen", "conditions": ["applicable scope"], "indices": [3, 4, 5, 6],
+                  "evidence_ids": [d["id"] for d in docs[3:]], "children": []}
+        other = {"id": "other", "conditions": ["other scope"], "indices": [0],
+                 "evidence_ids": [docs[0]["id"]], "children": []}
+        tree = {"id": "root", "children": [chosen, other]}
+        client = ScriptedClient([extraction, {"conditions": []}])
+        with patch("cam_rag.method.pipeline.arbitrate", return_value=(active, excluded)), \
+             patch("cam_rag.method.pipeline.build_tree", return_value=tree), \
+             patch("cam_rag.method.pipeline.route", return_value=([chosen], {"mode": "explicit_context"})):
+            result = CamPipeline(OfflineRetriever(docs), client, CamConfig(), 3, 20).run(self.example)
+        self.assertEqual(result["cam_trace"]["status"], "complete")
+        self.assertEqual(result["evidence_ids"], [docs[i]["id"] for i in (0, 2, 3, 4, 5, 6)])
+        self.assertEqual(result["cam_trace"]["branches"][0]["evidence_ids"], [d["id"] for d in docs[3:]])
 
     def test_unquoted_claim_is_rejected_without_losing_valid_peer(self):
         extraction = self.extraction()

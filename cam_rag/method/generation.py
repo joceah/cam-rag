@@ -9,7 +9,7 @@ from cam_rag.method.splitting import leaves
 from cam_rag.prompts import build_prompt
 
 NATIVE_TASK_DATASETS = ("conditionalqa", "faitheval")
-PROMPT_VERSION = "single-call-native-scenario-reasoning-v4"
+PROMPT_VERSION = "soft-routing-topk-flat-degeneration-v5"
 
 
 def generation_prompt(example, documents):
@@ -42,13 +42,20 @@ def route(tree, example, encode_conditions):
         return nodes, {"mode": "all_branches" if not explicit else "single_leaf", "context": explicit}
     vectors = encode_conditions([explicit, *[" AND ".join(n["conditions"]) for n in nodes]])
     scores = vectors[1:] @ vectors[0]
-    chosen = int(np.argmax(scores))
-    return [nodes[chosen]], {"mode": "explicit_context", "context": explicit,
-                            "scores": {n["id"]: float(s) for n, s in zip(nodes, scores)},
-                            "selected": nodes[chosen]["id"]}
+    ranked = np.argsort(-scores, kind="stable")
+    gap = float(scores[ranked[0]] - scores[ranked[1]])
+    routing = {"context": explicit, "scores": {n["id"]: float(s) for n, s in zip(nodes, scores)},
+               "score_gap": gap}
+    if gap < 0.05:
+        ordered = [nodes[i] for i in ranked]
+        return ordered, {**routing, "mode": "soft_all_branches", "selected": [n["id"] for n in ordered]}
+    chosen = nodes[ranked[0]]
+    return [chosen], {**routing, "mode": "explicit_context", "selected": chosen["id"]}
 
 
 def tree_prompt(example, documents, branches, unresolved_noise=None):
+    if example["dataset"] == "conditionalqa" and strict_degeneration(branches):
+        return build_prompt(example, documents, "flat")
     prompt = generation_prompt(example, documents)
     explicit = binding_context(example)
     scoped_scenario = example["dataset"] == "conditionalqa" and bool(explicit)
@@ -65,7 +72,8 @@ def tree_prompt(example, documents, branches, unresolved_noise=None):
                    + "\nUse this tree to organize the supplied evidence, not as additional factual evidence. ")
         prompt += ("Generate the final response for the supplied scenario using the output format above. "
                    if scoped_scenario else "Generate all answers together using the output format above. ")
-        prompt += ("Bind each answer to its path and supporting spans; ignore other scopes in shared passages. "
+        prompt += ("Bind each answer to supporting spans. Tree paths are structured highlights, not an exhaustive "
+                   "restriction on relevant evidence; consider all supplied fragments, including those outside the paths. "
                    "Merge paths that describe the same interpretation or jointly answer the question. "
                    "Do not force one answer per path or copy unsupported conditions.\n")
         if not scoped_scenario:
@@ -78,7 +86,7 @@ def tree_prompt(example, documents, branches, unresolved_noise=None):
                        "information or multiple answers, return {\"answer\":\"conflict\"}.\n")
     if scoped_scenario:
         prompt += ("\nThe question specifies a concrete scenario. Output only the final answers applicable "
-                   "to that scenario and, when supplied, the selected tree path. Do not list inapplicable "
+                   "to that scenario, using the supplied tree paths to interpret evidence scopes. Do not list inapplicable "
                    "branches or other cases mentioned in shared source passages. Do not add separate answers "
                    "for background facts or intermediate steps.\n")
     if unresolved_noise:
