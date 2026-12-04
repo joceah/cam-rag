@@ -144,7 +144,7 @@ class CamPipeline:
                 selected_ids = set()
                 for node in nodes:
                     source_ids = set(node["evidence_ids"])
-                    docs = [d for d in documents if d["id"] in source_ids]
+                    docs = [d for d in documents if d["id"] in source_ids][:self.top_k]
                     chosen_ids = {d["id"] for d in docs}
                     selected_ids.update(chosen_ids)
                     trace["branches"].append({"node_id": node["id"], "conditions": node["conditions"],
@@ -153,8 +153,6 @@ class CamPipeline:
                                                           "source_id": claims[i]["source_id"],
                                                           "quote": claims[i]["quote"]} for i in node["indices"]
                                                          if claims[i]["source_id"] in chosen_ids]})
-                fully_excluded = {c["source_id"] for c in claims} - {claims[i]["source_id"] for i in active}
-                selected_ids.update(d["id"] for d in documents[:self.top_k] if d["id"] not in fully_excluded)
                 selected = [d for d in documents if d["id"] in selected_ids]
             cluster_answers = {c["id"]: c["answer"] for c in trace["answer_clusters"]}
             generation_conflicts = [{"cluster_pair": pair, "answers": [cluster_answers[c] for c in pair]}

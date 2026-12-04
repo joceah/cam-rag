@@ -9,7 +9,7 @@ from cam_rag.method.splitting import leaves
 from cam_rag.prompts import build_prompt
 
 NATIVE_TASK_DATASETS = ("conditionalqa", "faitheval")
-PROMPT_VERSION = "soft-routing-topk-flat-degeneration-v5"
+PROMPT_VERSION = "soft-routing-leaf-only-flat-degeneration-v6"
 
 
 def generation_prompt(example, documents):
@@ -72,8 +72,7 @@ def tree_prompt(example, documents, branches, unresolved_noise=None):
                    + "\nUse this tree to organize the supplied evidence, not as additional factual evidence. ")
         prompt += ("Generate the final response for the supplied scenario using the output format above. "
                    if scoped_scenario else "Generate all answers together using the output format above. ")
-        prompt += ("Bind each answer to supporting spans. Tree paths are structured highlights, not an exhaustive "
-                   "restriction on relevant evidence; consider all supplied fragments, including those outside the paths. "
+        prompt += ("Bind each answer to its path and supporting spans; ignore other scopes in shared passages. "
                    "Merge paths that describe the same interpretation or jointly answer the question. "
                    "Do not force one answer per path or copy unsupported conditions.\n")
         if not scoped_scenario:

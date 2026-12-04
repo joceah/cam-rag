@@ -2,7 +2,9 @@
 
 面向多条件、高噪声知识库的推理时条件化知识组织层。当前代码在现有 Python 模块内完成 V2 核心改造：声明抽取 → 答案等价聚类与对数平滑 → 簇代表对比溯因 → 两段式香农熵 MDL 建树 → 单次生成。
 
-**当前状态（2026-12-02）：Qwen3-8B 同 50 题 V2/CF 生成及 Llama 交叉 G-eval 已完成，46 项离线检查通过。** 本次仅增加显式 `--disable-thinking` 请求开关，V2 与 CF 统一关闭 thinking；算法、提示词模板、检索、输出预算、temperature=0 和截断重试规则均保持不变。双方各 50 条且无遗漏/重复，全部使用新模型生成，不重放 Llama 响应。结果在 `results/cam_rag_v2_dev50_qwen3_8b_20261202/`。
+**当前决策（2026-12-04）：ConditionalQA 退出后续实验，默认主线为 CondAmbigQA 与 FaithEval-Inconsistent。** 已有数据、适配、题号清单及结果保留供历史复现。非退化生成恢复为只取路由选中叶内的 Top-K 原文，不再补充原始 Dense Top-K；0.05 软路由与首对象解析保留。
+
+**历史实验（2026-12-02）：Qwen3-8B 同 50 题 V2/CF 生成及 Llama 交叉 G-eval 已完成，46 项离线检查通过。** 本次仅增加显式 `--disable-thinking` 请求开关，V2 与 CF 统一关闭 thinking；算法、提示词模板、检索、输出预算、temperature=0 和截断重试规则均保持不变。双方各 50 条且无遗漏/重复，全部使用新模型生成，不重放 Llama 响应。结果在 `results/cam_rag_v2_dev50_qwen3_8b_20261202/`。
 
 | Qwen3-8B 同 50 题开发指标 | V2 | CF |
 | --- | ---: | ---: |
@@ -88,7 +90,7 @@ ConditionalQA 按原网页 HTML 元素构成证据块，附带上级标题，保
 | `method/conflicts.py` | 按答案归一化或余弦相似度聚类；使用 complete-link，避免相似链串联合并；对每个答案簇的总权重做 log 平滑 |
 | `method/abduction.py` | 按簇总权重选 Top-4 代表（同分稳定），一题最多一次联合请求；一次输出每簇条件/引文/日期和簇间三向关系，本地逐项校验后转为原有 MDL 提案；不发送溯因 Schema |
 | `method/splitting.py` | 基于答案簇分布计算 Shannon 数据比特数；按锚点和支撑片段到条件的相似度软分配，严格正 MDL 增益才分裂 |
-| `method/generation.py` | ConditionalQA 未分裂时逐字复用 Flat Prompt；显式上下文路由分差小于 0.05 时保留全部叶节点；分裂路径以树高亮组织证据，最终输出按任务契约生成 |
+| `method/generation.py` | 显式上下文路由分差小于 0.05 时保留全部叶节点；非退化生成只提供路由叶内的 Top-K 原文及路径支持片段，最终输出按任务契约生成 |
 | `method/pipeline.py` | 串接上述阶段，保存簇、仲裁、每个候选分裂的比特项、原始阶段响应和成本；本地模型编码共用锁 |
 
 以下细节是明确的初版工程约定，不是已验证最优参数：
@@ -108,9 +110,9 @@ DeltaL = L_data(parent) - L_data(left) - L_data(right) - lambda * L_model
 
 **未分裂退化的边界：** 判断完整树的叶节点，而不是路由后叶数；未分裂时恢复仲裁前的 Dense Top-K。ConditionalQA 最终 Prompt 与相同证据下的 Flat 逐字一致，不附加 reasoning、树、场景补充或冲突信号；trace 如实标记 `generation_contract=flat`。FaithEval 保留原生 `answer` 与 `unknown/conflict` 规则，其他任务保留 CF 契约；这些路径及 ConditionalQA 分裂路径继续传递非空 `unresolved_noise`。最终生成预算仍由原配置控制。
 
-**分裂路径的证据保留：** 显式上下文与叶路径的最高、次高余弦分差 `< 0.05` 时，按得分稳定降序返回全部叶，标记 `soft_all_branches`；其余情况保持最高分单叶，无显式上下文仍保留全部叶。最终证据为路由叶的全部来源与原始 Dense Top-K 中未被仲裁彻底移除的来源并集，按原检索顺序排列；同一文档尚有 active Claim 或完全没有 Claim 时保留，仅全部 Claim 被移除的文档不进入 Dense 补充。树是结构化高亮，不限制模型只能使用路径内证据。
+**分裂路径的证据保留：** 显式上下文与叶路径的最高、次高余弦分差 `< 0.05` 时，按得分稳定降序返回全部叶，标记 `soft_all_branches`；其余情况保持最高分单叶，无显式上下文仍保留全部叶。每个路由选中叶只取叶内按原检索顺序排列的前 `top_k` 篇文档，最终去重并保留原检索顺序；不补充路由叶外的 Dense Top-K 文档。软路由选中多叶时合并这些叶各自的 Top-K。最终提示按路由路径及支持片段组织答案，不再鼓励使用路径外证据。
 
-ConditionalQA 七方法仍共享额外前提引用规则；CAM 仅在分裂路径的 `answers` 前输出简短 `reasoning`，未分裂时遵循上述 Flat 契约。Prompt 版本为 `soft-routing-topk-flat-degeneration-v5`。运行时各阶段统一取首个完整 JSON 对象，忽略尾随文本/多余对象，但仍校验字段、笔记完整性并拒绝 `finish_reason=length`；解析器版本为 `first-complete-json-object-v2`。既有 v4 实跑见 `results/conditionalqa_train50_contract_v4_qwen3_8b_20261203/overview.md`；本次 v5 仅做离线验证，未调用模型或重算旧实验成绩。
+当前 Prompt 版本为 `soft-routing-leaf-only-flat-degeneration-v6`。运行时各阶段仍统一取首个完整 JSON 对象，校验字段、笔记完整性并拒绝 `finish_reason=length`，解析器版本保持 `first-complete-json-object-v2`。ConditionalQA 的原生契约与上述 Flat 退化仅作为历史兼容保留；既有 v5 实跑见 `results/conditionalqa_train50_cam_cf_v5_qwen3_8b_20261203/overview.md`，不因本次回退改写成绩。本次未调用模型。
 
 开发观察与后续事项：先前引文整题失败问题已通过逐 Claim、逐提案拒收修复。当前真实对照保留 677 条 Claim、拒收 153 条，接收 52 条关系（14 条为 Conditional 冲突），其中只有 6 题经 MDL 分裂；通过字面检查不代表语义已验证，联合 JSON 格式问题仍需解决。Exp 2 尚未运行；无分裂退化恢复已过滤噪声的风险仍待核对 `excluded` 与最终 `evidence_ids`。
 
@@ -156,7 +158,7 @@ python -m cam_rag.baseline_report \
 
 任务原生契约修复后的 ConditionalQA 开发清单改为 `configs/validation_conditionalqa_train_50.json`：从 train 的 2338 题中 seed=42 均匀抽 50 题，实际均有答案；原 dev 清单保留供复现，不与新 train 清单计算前后分差。FaithEval 沿用原 50 题。CAM 使用 `single-call-native-task-unresolved-noise-v3`，两组各重新生成 50 题；新 ConditionalQA 清单同时重跑六项基线，FaithEval 复用既有基线。结果位于 `results/cam_native_contract_dev50_qwen3_8b_20261203/`，G-eval 继续暂缓。
 
-默认输入仅为 CondAmbigQA、ConditionalQA dev、FaithEval-Inconsistent。Counterfactual、Unanswerable、SituatedQA 的读取和评分能力保留，可通过 `--input` 显式指定，不作为 V2 默认主线。`--prepare-only` 仅适用于基线，仍会运行本地检索；不是本轮执行的检查。GPU、代理、服务地址和密钥均通过显式参数或环境变量指定，不硬编码个人运行时。
+默认输入为 CondAmbigQA 与 FaithEval-Inconsistent。ConditionalQA 已于 2026-12-04 退出后续主线，其读取、评分和历史结果保留；Counterfactual、Unanswerable、SituatedQA 仍可通过 `--input` 显式指定，不作为 V2 默认主线。`--prepare-only` 仅适用于基线，仍会运行本地检索；不是本轮执行的检查。GPU、代理、服务地址和密钥均通过显式参数或环境变量指定，不硬编码个人运行时。
 
 可用 `--ids-file configs/validation_condambigqa_50.json` 指定既有开发题；这不是独立测试集。`configs/stress.json` 和 `configs/stress_ids_100.json` 保留可复用的噪声构造、隐藏进程编排和报告入口，已改为 V2 配置，但题号是 v1 已查看的开发样本，不宣称盲测。本轮没有构造噪声或运行压测。
 

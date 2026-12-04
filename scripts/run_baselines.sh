@@ -5,6 +5,5 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Add --limit N for a smoke run; --output-dir is always explicit.
 python -m cam_rag.run \
   --input data/normalized/condambigqa/train.jsonl \
-          data/normalized/conditionalqa/dev.jsonl \
           data/normalized/faitheval/inconsistent/test.jsonl \
   "$@"

@@ -13,7 +13,7 @@
 下面的当前阶段允许你实时更新，但是必须要简洁明了，尽量几句话就概述完，不要长篇大论
 
 ## 当前阶段
-2026-12-03 已实现 v5：路由分差 <0.05 保留全部叶，分裂证据合并全量路由来源与未彻底剔除 Dense Top-K，ConditionalQA 未分裂逐字复用 Flat；运行时统一首个完整 JSON 对象解析。53 项检查通过；已保存样本中 39 条 Flat Prompt 完全一致、11 条分裂有 7 条触发软路由，21 条 CF Extra data 均可离线解析。本轮未调用模型或改写旧成绩，v4 结果仍在 `results/conditionalqa_train50_contract_v4_qwen3_8b_20261203/overview.md`，G-eval 暂缓。
+2026-12-04 按用户决定将 ConditionalQA 移出后续实验及两个默认运行入口，保留历史数据、适配和结果；默认主线为 CondAmbigQA 与 FaithEval-Inconsistent。已撤回 Dense Top-K 补充，非退化生成恢复为路由叶内每叶 Top-K，保留 0.05 软路由和首对象解析（Prompt v6）。53 项检查、两份 Bash 语法检查通过；已保存 CondAmbigQA 50 题中 11 道分裂的证据选择与原版一致，39 道未分裂不变，本轮未调用模型。
 
 ## 代码、运行与目录
 

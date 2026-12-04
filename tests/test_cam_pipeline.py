@@ -185,7 +185,7 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual(result["prediction"]["answers"][0]["condition_evidence_ids"], [])
         self.assertEqual(score(example, result["prediction"])["F1_with_conditions"], 1.0)
 
-    def test_split_evidence_unions_all_leaf_sources_with_nonexcluded_dense_topk(self):
+    def test_split_evidence_contains_only_routed_leaf_topk(self):
         # Native passages isolate pooling from the separately tested arbitration/routing logic.
         docs = self.example["evidence"][:7]
         extraction = {d["id"]: [{"answer": "same", "statement": d["text"][:80], "quote": d["text"][:80]}]
@@ -202,14 +202,17 @@ class CamPipelineTests(unittest.TestCase):
         other = {"id": "other", "conditions": ["other scope"], "indices": [0],
                  "evidence_ids": [docs[0]["id"]], "children": []}
         tree = {"id": "root", "children": [chosen, other]}
-        client = ScriptedClient([extraction, {"conditions": []}])
-        with patch("cam_rag.method.pipeline.arbitrate", return_value=(active, excluded)), \
-             patch("cam_rag.method.pipeline.build_tree", return_value=tree), \
-             patch("cam_rag.method.pipeline.route", return_value=([chosen], {"mode": "explicit_context"})):
-            result = CamPipeline(OfflineRetriever(docs), client, CamConfig(), 3, 20).run(self.example)
-        self.assertEqual(result["cam_trace"]["status"], "complete")
-        self.assertEqual(result["evidence_ids"], [docs[i]["id"] for i in (0, 2, 3, 4, 5, 6)])
-        self.assertEqual(result["cam_trace"]["branches"][0]["evidence_ids"], [d["id"] for d in docs[3:]])
+        for routed, expected in (([chosen], (3, 4, 5)), ([chosen, other], (0, 3, 4, 5))):
+            with self.subTest(routed=[node["id"] for node in routed]):
+                client = ScriptedClient([extraction, {"conditions": []}])
+                with patch("cam_rag.method.pipeline.arbitrate", return_value=(active, excluded)), \
+                     patch("cam_rag.method.pipeline.build_tree", return_value=tree), \
+                     patch("cam_rag.method.pipeline.route", return_value=(routed, {"mode": "scripted"})):
+                    result = CamPipeline(OfflineRetriever(docs), client, CamConfig(), 3, 20).run(self.example)
+                self.assertEqual(result["cam_trace"]["status"], "complete")
+                self.assertEqual(result["evidence_ids"], [docs[i]["id"] for i in expected])
+                self.assertEqual(result["cam_trace"]["branches"][0]["evidence_ids"],
+                                 [d["id"] for d in docs[3:6]])
 
     def test_unquoted_claim_is_rejected_without_losing_valid_peer(self):
         extraction = self.extraction()
