@@ -16,7 +16,7 @@ SCOPE_SCHEMA = {"type": "object", "properties": {
     "dimension": {"type": "string", "minLength": 1, "maxLength": 80},
     "value": {"type": "string", "minLength": 1, "maxLength": 160},
     "sentence_ids": {"type": "array", "items": {"type": "string"},
-                     "minItems": 1, "maxItems": 2, "uniqueItems": True}},
+                     "minItems": 1, "maxItems": 2}},
     "required": ["dimension", "value", "sentence_ids"], "additionalProperties": False}
 
 QUERY_SCHEMA = {"type": "object", "properties": {
@@ -26,8 +26,7 @@ QUERY_SCHEMA = {"type": "object", "properties": {
         "type": "object", "properties": {"dimension": {"type": "string", "minLength": 1},
                                           "value": {"type": "string", "minLength": 1}},
         "required": ["dimension", "value"], "additionalProperties": False}},
-    "unspecified_dimensions": {"type": "array", "items": {"type": "string", "minLength": 1},
-                               "uniqueItems": True}},
+    "unspecified_dimensions": {"type": "array", "items": {"type": "string", "minLength": 1}}},
     "required": ["target_entity", "query_relation", "explicit_constraints", "unspecified_dimensions"],
     "additionalProperties": False}
 
