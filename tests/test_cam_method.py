@@ -16,9 +16,11 @@ from cam_rag.method.claims import (claim_prompt, claim_schema, index_sentences,
                                    materialize_claims, split_sentences)
 from cam_rag.method.conflicts import answer_key, cluster_claims, smoothed_weights
 from cam_rag.method.generation import route, select_evidence, strict_degeneration, tree_prompt
-from cam_rag.method.splitting import SplitProposal, build_tree, mdl_gain, shannon_data_bits, split_weights
+from cam_rag.method.splitting import build_tree, mdl_gain, shannon_data_bits, split_weights
 from cam_rag.prompts import build_prompt
 from cam_rag.structured import parse_structured
+from cam_fixtures import (GAME_FRAME, certify_node, checked_proposal, claim_value, cluster_metadata, extraction_output,
+                          grounded_document, pair_checks)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,13 +28,6 @@ ROOT = Path(__file__).resolve().parents[1]
 def real_example(relative, index=0):
     with (ROOT / "data/normalized" / relative).open(encoding="utf-8") as f:
         return json.loads(next(islice(f, index, index + 1)))
-
-
-def grounded_document(doc, passage_index=1):
-    """Sentence-grounded native text for tree/selection tests, without a model call."""
-    return {**doc, "source_id": doc["id"], "sentence_ids": [f"P{passage_index}-S1"],
-            "support_span": split_sentences(doc["text"])[0],
-            "satisfies_all_constraints": True, "constraint_violation": ""}
 
 
 class CamMethodTests(unittest.TestCase):
@@ -44,10 +39,8 @@ class CamMethodTests(unittest.TestCase):
         for doc, answer in zip(docs, ("Abel Meeropol and Earl Robinson", "Abel Meeropol", "Earl Robinson")):
             sid, sentence = next((sid, text) for sid, text in tables[doc["id"]].items()
                                  if '"The House I Live In' in text)
-            data[doc["id"]] = [{"answer": answer, "statement": sentence.replace('"', "'"),
-                                "sentence_ids": [sid], "satisfies_all_constraints": True,
-                                "constraint_violation": ""}]
-        claims, rejected = materialize_claims(data, docs, 0, tables)
+            data[doc["id"]] = [claim_value(answer, sentence.replace('"', "'"), [sid])]
+        claims, rejected = materialize_claims(extraction_output(data, GAME_FRAME), docs, 0, tables)
         self.assertEqual(rejected, [])
         self.assertEqual(len(claims), 3)
         for claim, doc in zip(claims, docs):
@@ -56,22 +49,22 @@ class CamMethodTests(unittest.TestCase):
             self.assertNotIn("quote", claim)
         self.assertIn('"The House I Live In"', claims[0]["support_span"])
 
-    def test_sentence_lookup_strips_cross_passage_and_nonexistent_ids(self):
+    def test_sentence_lookup_rejects_any_cross_passage_or_nonexistent_id(self):
         docs = real_example("condambigqa/train.jsonl", 1042)["evidence"][:2]
         tables = index_sentences(docs)
         first, second = [next(iter(tables[d["id"]])) for d in docs]
-        value = {"answer": "Abel Meeropol", "statement": "Meeropol wrote the song.",
-                 "satisfies_all_constraints": True, "constraint_violation": ""}
+        value = claim_value("Abel Meeropol", "Meeropol wrote the song.", [])
         data = {docs[0]["id"]: [{**value, "sentence_ids": [second, first]}],
                 docs[1]["id"]: [{**value, "sentence_ids": [first, "P999-S1"]}]}
-        claims, rejected = materialize_claims(data, docs, 0, tables)
-        self.assertEqual([c["sentence_ids"] for c in claims], [[first]])
-        self.assertEqual(rejected[0]["source_id"], docs[1]["id"])
+        claims, rejected = materialize_claims(extraction_output(data, GAME_FRAME), docs, 0, tables)
+        self.assertEqual(claims, [])
+        self.assertEqual(len(rejected), 2)
+        self.assertEqual(rejected[1]["source_id"], docs[1]["id"])
         self.assertEqual(rejected[0]["gate"], "grounding")
         # IDs are restored in original sentence order, independently of model ordering.
         ids = list(tables[docs[1]["id"]])[:2]
         data[docs[1]["id"]] = [{**value, "sentence_ids": list(reversed(ids))}]
-        claims, _ = materialize_claims(data, docs, 0, tables)
+        claims, _ = materialize_claims(extraction_output(data, GAME_FRAME), docs, 0, tables)
         self.assertEqual(claims[-1]["sentence_ids"], ids)
         self.assertEqual(claims[-1]["support_span"], "\n".join(tables[docs[1]["id"]][sid] for sid in ids))
 
@@ -92,7 +85,7 @@ class CamMethodTests(unittest.TestCase):
         claims += [{**grounded_document(unrelated, 2), "id": "C3", "satisfies_all_constraints": False},
                    {**grounded_document(unrelated, 2), "id": "C4", "sentence_ids": []},
                    {**grounded_document(unrelated, 2), "id": "C5", "support_span": ""}]
-        proposal = SplitProposal((0, 1), ("in casual mode", "in ranked mode"), np.eye(2))
+        proposal = checked_proposal((0, 1), ("in casual mode", "in ranked mode"), np.eye(2), claims)
         vectors = np.array([[1., 0.], [0., 1.], [1., 1.], [1., 1.], [1., 1.]])
         tree = build_tree(list(range(5)), [proposal], vectors, np.ones(5),
                           np.arange(5), CamConfig(mdl_lambda=0), claims)
@@ -134,7 +127,9 @@ class CamMethodTests(unittest.TestCase):
             docs = example["evidence"][:2]
             branches = [{"node_id": f"leaf{i}", "conditions": ["supported scope"],
                          "evidence_ids": [doc["id"]],
-                         "claims": [{"source_id": doc["id"], "quote": doc["text"][:40]}]}
+                         "claims": [{"claim_id": f"C{i}", "candidate_answer": "fixture answer",
+                                     "source_id": doc["id"], "sentence_ids": [f"P{i+1}-S1"],
+                                     "support_span": split_sentences(doc["text"])[0], "condition_support": []}]}
                         for i, doc in enumerate(docs)]
             prompt = tree_prompt(example, docs, branches)
             self.assertFalse(strict_degeneration(branches))
@@ -188,10 +183,10 @@ class CamMethodTests(unittest.TestCase):
                      "evidence_ids": [docs[1]["id"], docs[2]["id"]], "claims": []}]
         prompt = tree_prompt(example, docs, branches)
         self.assertFalse(strict_degeneration(branches))
-        paths = json.loads(prompt.split("Branch index (conditions and evidence-pool references):\n", 1)[1]
-                           .split("\nUse this branch index", 1)[0])
-        self.assertEqual(paths[0]["passages"], ["[P1]", "[P2]"])
-        self.assertEqual(paths[1]["passages"], ["[P2]", "[P3]"])
+        paths = json.loads(prompt.split("Claim index (conditions, candidate answers and original supporting sentences):\n", 1)[1]
+                           .split("\nUse this Claim index", 1)[0])
+        self.assertEqual(paths[0]["claims"], [])
+        self.assertEqual(paths[1]["claims"], [])
         self.assertEqual(paths[1]["conditions"], ["in ranked mode"])
         for i, doc in enumerate(docs, 1):
             self.assertIn(f"Fragment {i} - [P{i}] {doc['title']}", prompt)
@@ -208,7 +203,7 @@ class CamMethodTests(unittest.TestCase):
         strict, _ = parse_structured(raw, docs, "condambigqa", "condition_first")
         self.assertEqual(strict["answers"][0]["evidence_ids"], ["INVALID:P1", "INVALID:[P2]", "INVALID:P3"])
 
-    def test_global_budget_reserves_anchors_then_round_robins_by_leaf_weight(self):
+    def test_global_budget_reserves_anchors_then_ranks_by_source_score(self):
         docs = [{**d, "retrieval_score": 1. - i / 20, "source_score": 1. - i / 20}
                 for i, d in enumerate(real_example("condambigqa/train.jsonl")["evidence"][:8])]
         # Two weaker claims in one passage must not outrank one stronger claim elsewhere.
@@ -218,11 +213,13 @@ class CamMethodTests(unittest.TestCase):
                  "weight": 16., "claim_weights": dict(zip(("C0", "C1", "C2", "C3", "C4"), (5., 3., 3., 4., 1.)))}
         light = {"id": "light", "conditions": ["second scope"], "indices": [5, 6, 7, 8],
                  "weight": 10., "claim_weights": dict(zip(("C5", "C6", "C7", "C8"), (4., 3., 2., 1.)))}
+        certify_node(heavy, claims, 0)
+        certify_node(light, claims, 5)
         selected, branches = select_evidence([light, heavy], claims, docs, 5)
-        self.assertEqual([d["id"] for d in selected], [docs[i]["id"] for i in (0, 1, 2, 4, 5)])
+        self.assertEqual([d["id"] for d in selected], [docs[i]["id"] for i in (0, 1, 2, 3, 4)])
         self.assertEqual([b["node_id"] for b in branches], ["heavy", "light"])
-        self.assertEqual(branches[0]["evidence_ids"], [docs[i]["id"] for i in (0, 1, 2)])
-        self.assertEqual(branches[1]["evidence_ids"], [docs[i]["id"] for i in (4, 5)])
+        self.assertEqual(branches[0]["evidence_ids"], [docs[i]["id"] for i in (0, 1, 2, 3)])
+        self.assertEqual(branches[1]["evidence_ids"], [docs[4]["id"]])
         selected, _ = select_evidence([light, heavy], claims, docs, 2)
         self.assertEqual([d["id"] for d in selected], [docs[i]["id"] for i in (0, 4)])
 
@@ -235,11 +232,13 @@ class CamMethodTests(unittest.TestCase):
                   "weight": 10., "claim_weights": dict(zip(("C0", "C1", "C2", "C3"), (4., 3., 2., 1.)))},
                  {"id": "light", "conditions": ["second scope"], "indices": [0, 4, 5],
                   "weight": 9., "claim_weights": {"C0": 4., "C4": 3., "C5": 2.}}]
-        for budget, expected in ((5, (0, 1, 2, 4, 5)), (7, (0, 1, 2, 3, 4, 5))):
+        for node in nodes:
+            certify_node(node, claims, 0)
+        for budget, expected in ((5, (0, 1, 2, 3, 4)), (7, (0, 1, 2, 3, 4, 5))):
             selected, branches = select_evidence(nodes, claims, docs, budget)
             self.assertEqual([d["id"] for d in selected], [docs[i]["id"] for i in expected])
             self.assertTrue(all(docs[0]["id"] in b["evidence_ids"] for b in branches))
-            self.assertEqual(branches[1]["evidence_ids"], [docs[i]["id"] for i in (0, 4, 5)])
+            self.assertEqual(branches[1]["evidence_ids"], [docs[i]["id"] for i in (0, 4, 5) if i in expected])
 
     def test_leaf_count_over_budget_keeps_heaviest_leaves_and_source_score_breaks_ties(self):
         docs = [{**d, "retrieval_score": 1. - i / 20, "source_score": i / 20}
@@ -248,6 +247,8 @@ class CamMethodTests(unittest.TestCase):
         nodes = [{"id": f"leaf{i}", "conditions": [f"scope {i}"], "indices": [i],
                   "weight": float(i + 1), "claim_weights": {f"C{i}": float(i + 1)}} for i in range(6)]
         nodes[-1].update(indices=[5, 6], claim_weights={"C5": 3., "C6": 3.})
+        for node in nodes:
+            certify_node(node, claims, node["indices"][-1])
         selected, branches = select_evidence(nodes, claims, docs, 5)
         self.assertEqual([b["node_id"] for b in branches], ["leaf5", "leaf4", "leaf3", "leaf2", "leaf1"])
         self.assertEqual([d["id"] for d in selected], [docs[i]["id"] for i in (1, 2, 3, 4, 6)])
@@ -270,11 +271,10 @@ class CamMethodTests(unittest.TestCase):
         self.assertIn(quote, doc["text"])
         table = index_sentences([doc])[doc["id"]]
         sid = next(sid for sid, sentence in table.items() if quote in sentence)
-        claims, rejected = materialize_claims({"F2": [
-            {"answer": answer, "statement": statement, "sentence_ids": [sid],
-             "satisfies_all_constraints": True, "constraint_violation": ""}
+        claims, rejected = materialize_claims(extraction_output({"F2": [
+            claim_value(answer, statement, [sid])
             for answer, statement in (("four minutes", "A casual match lasts four minutes."),
-                                      ("three minutes", "A ranked match lasts three minutes."))]}, [doc], 0)
+                                      ("three minutes", "A ranked match lasts three minutes."))]}, GAME_FRAME), [doc], 0)
         self.assertEqual(rejected, [])
         # Deliberately identical vectors: distinct quantities must remain distinct.
         clusters, labels = cluster_claims(claims, np.ones((2, 1)), .85)
@@ -282,18 +282,19 @@ class CamMethodTests(unittest.TestCase):
         self.assertEqual(labels.tolist(), [0, 1])
         self.assertEqual([c["source_id"] for c in claims], ["F2", "F2"])
 
-    def test_entire_anchor_cluster_stays_together_and_conserves_weight(self):
+    def test_same_answer_nonanchor_with_unclear_scope_remains_residual(self):
         docs = [grounded_document(d, i + 1)
                 for i, d in enumerate(real_example("condambigqa/train.jsonl")["evidence"][:3])]
         weights = np.ones(3)
         labels = np.array([0, 1, 0])
         vectors = np.array([[1., 0.], [0., 1.], [0.7, 0.7]])
-        proposal = SplitProposal((0, 1), ("in casual mode", "in ranked mode"), np.eye(2))
+        proposal = checked_proposal((0, 1), ("in casual mode", "in ranked mode"), np.eye(2), docs)
         settings = CamConfig(mdl_lambda=0, max_depth=1)
         tree = build_tree([0, 1, 2], [proposal], vectors, weights, labels, settings, docs)
-        self.assertEqual([n["indices"] for n in tree["children"]], [[0, 2], [1]])
-        self.assertAlmostEqual(sum(n["weight"] for n in tree["children"]), tree["weight"])
-        self.assertEqual(tree["children"][0]["claim_weights"], {docs[0]["id"]: 1., docs[2]["id"]: 1.})
+        self.assertEqual([n["indices"] for n in tree["children"]], [[0], [1]])
+        self.assertEqual(tree["residual_indices"], [2])
+        self.assertAlmostEqual(sum(n["weight"] for n in tree["children"]) + tree["residual_weight"], tree["weight"])
+        self.assertEqual(tree["children"][0]["claim_weights"], {docs[0]["id"]: 1.})
         self.assertEqual(tree["children"][1]["claim_weights"], {docs[1]["id"]: 1.})
 
     def test_real_saved_response_first_object_policy_and_truncation(self):
@@ -333,7 +334,7 @@ class CamMethodTests(unittest.TestCase):
         values = mdl_gain([0, 1], [[0], [1]], conditions, weights, labels, 0)
         self.assertAlmostEqual(values["gain"], 2.)
         self.assertAlmostEqual(values["model_bits"], math.log2(5) + 1)
-        proposal = SplitProposal((0, 1), conditions, vectors)
+        proposal = checked_proposal((0, 1), conditions, vectors, docs)
         settings = CamConfig.load(ROOT / "configs/cam_rag.json")
         tree = build_tree([0, 1], [proposal], vectors, weights, labels, settings, docs)
         self.assertEqual([n["indices"] for n in tree["children"]], [[0], [1]])
@@ -346,7 +347,8 @@ class CamMethodTests(unittest.TestCase):
 
     def test_grounding_uses_ids_and_ignores_model_copied_quotes(self):
         docs = [grounded_document(d) for d in real_example("faitheval/inconsistent/test.jsonl")["evidence"][:2]]
-        item = {"is_conflict": True, "relation": "Conditional", "condition_a": "first condition", "condition_b": "second condition",
+        item = {**pair_checks(docs, ("first condition", "second condition")),
+                "is_conflict": True, "relation": "Conditional", "condition_a": "first condition", "condition_b": "second condition",
                 "claim_id_a": docs[0]["id"], "claim_id_b": docs[1]["id"],
                 "quote_a": "THIS IS NOT IN THE SOURCE"}
         self.assertEqual(validate_attribution(item, (0, 1), docs)["pair"], [0, 1])
@@ -357,10 +359,13 @@ class CamMethodTests(unittest.TestCase):
 
     def test_noise_ties_and_non_conflicts_keep_both_clusters(self):
         groups = [[0], [1]]
-        active, excluded = arbitrate([{"is_conflict": True, "relation": "Noise", "pair": [0, 1]}], np.ones(2), groups, .1)
+        claims = [{"local_scope": []}, {"local_scope": []}]
+        noise = {"is_conflict": True, "relation": "Noise", "pair": [0, 1], "reason_type": "same_scope_conflict", "invalid_indices": []}
+        active, excluded = arbitrate([noise], np.ones(2), groups, .1, claims)
         self.assertEqual(active, [0, 1])
         self.assertEqual(excluded, [])
-        active, excluded = arbitrate([{"is_conflict": False, "relation": "Noise", "pair": [0, 1]}], np.array([.1, .9]), groups, .1)
+        active, excluded = arbitrate([{**noise, "is_conflict": False, "reason_type": "compatible_answers"}],
+                                     np.array([.1, .9]), groups, .1, claims)
         self.assertEqual(active, [0, 1])
         self.assertEqual(excluded, [])
 
@@ -374,17 +379,18 @@ class CamMethodTests(unittest.TestCase):
         conditions = ("in the 2017 film", "in the 2022 special")
         for doc, year in zip(docs, ("2017", "2022")):
             self.assertIn(year, doc["title"] + doc["text"])
-        attribution = validate_attribution({"is_conflict": True, "relation": "Conditional",
+        attribution = validate_attribution({**pair_checks(docs, conditions, "version"),
+                                           "is_conflict": True, "relation": "Conditional",
                                            "condition_a": conditions[0], "condition_b": conditions[1],
                                            "claim_id_a": docs[0]["id"], "claim_id_b": docs[1]["id"],
                                            "reason": "Different source-supported versions."}, (0, 1), docs)
         weights = np.array([.9, .4])
-        active, excluded = arbitrate([attribution], weights, [[0], [1]], .1)
+        active, excluded = arbitrate([attribution], weights, [[0], [1]], .1, docs)
         self.assertEqual(active, [0, 1])
         self.assertEqual(excluded, [])
         claims = [{**grounded_document(doc, i + 1), "id": f"C{i+1}"}
                   for i, doc in enumerate(docs)]
-        tree = build_tree(active, [SplitProposal((0, 1), conditions, np.eye(2))], np.eye(2),
+        tree = build_tree(active, [checked_proposal((0, 1), conditions, np.eye(2), claims, "version")], np.eye(2),
                           weights, np.array([0, 1]), CamConfig(mdl_lambda=0, max_depth=1), claims)
         self.assertEqual([n["conditions"] for n in tree["children"]], [[conditions[0]], [conditions[1]]])
 
@@ -426,8 +432,11 @@ class CamMethodTests(unittest.TestCase):
 
     def test_noise_arbitration_uses_cluster_mass(self):
         groups = [[0, 2], [1]]
-        noise = [{"is_conflict": True, "relation": "Noise", "pair": [0, 1]}]
-        active, excluded = arbitrate(noise, np.array([.2, .7, .2]), groups, .1)
+        scope = [{"dimension": "version", "value": "same version"}]
+        claims = [{"local_scope": scope} for _ in range(3)]
+        noise = [{"is_conflict": True, "relation": "Noise", "pair": [0, 1],
+                  "reason_type": "same_scope_conflict", "invalid_indices": []}]
+        active, excluded = arbitrate(noise, np.array([.2, .7, .2]), groups, .1, claims)
         self.assertEqual(active, [1])
         self.assertEqual([r["index"] for r in excluded], [0, 2])
         self.assertTrue(all(r["reason"] == "lower_reliability_noise" for r in excluded))
@@ -448,16 +457,18 @@ class CamMethodTests(unittest.TestCase):
     def test_grounding_includes_noise_and_claim_schema_only_requests_sentence_ids(self):
         docs = [grounded_document(d) for d in real_example("faitheval/inconsistent/test.jsonl")["evidence"][:2]]
         item = {"is_conflict": True, "relation": "Noise",
+                "reason_type": "same_scope_conflict", "claim_status_a": "valid", "claim_status_b": "valid",
                 "claim_id_a": docs[0]["id"], "claim_id_b": docs[1]["id"]}
         self.assertEqual(validate_attribution(item, (0, 1), docs)["quote_b"], docs[1]["support_span"])
         self.assertNotIn("quote_a", ABDUCTION_SCHEMA["properties"])
         schema = claim_schema(docs, 3)
-        properties = schema["properties"][docs[0]["id"]]["items"]["properties"]
+        properties = schema["properties"]["claims"]["properties"][docs[0]["id"]]["items"]["properties"]
         self.assertNotIn("quote", properties)
         self.assertNotIn("support_span", properties)
         self.assertEqual(properties["sentence_ids"]["maxItems"], 2)
         self.assertEqual(properties["satisfies_all_constraints"]["type"], "boolean")
-        item.update(relation="Conditional", condition_a="according to document A", condition_b="according to document B")
+        item.update(relation="Conditional", reason_type="conditional_coexistence",
+                    condition_a="according to document A", condition_b="according to document B")
         with self.assertRaisesRegex(StageOutputError, "Source labels"):
             validate_attribution(item, (0, 1), docs)
 
@@ -466,13 +477,13 @@ class CamMethodTests(unittest.TestCase):
         quote = "Matches last only four minutes for a casual and three minutes for a ranked."
         claims = [{**grounded_document(doc), "id": f"C{i+1}"} for i in range(3)]
         selected = [{"cluster_id": f"Y{i+1}", "claim_index": i} for i in range(3)]
-        data = {"clusters": [{"cluster_id": f"Y{i+1}", "condition": condition,
-                              "claim_id": f"C{i+1}" if i < 2 else "C999"}
+        data = {"clusters": [cluster_metadata(f"Y{i+1}", f"C{i+1}" if i < 2 else "C999", condition,
+                                              claims[i]["sentence_ids"], "mode")
                              for i, condition in enumerate(("in casual mode", "in ranked mode", "third context"))],
                 "relations": [{"a": "Y1", "b": "Y2", "is_conflict": True,
-                               "relation": "Conditional", "reason": "Distinct modes."},
+                               "relation": "Conditional", "reason_type": "conditional_coexistence", "reason": "Distinct modes."},
                               {"a": "Y1", "b": "Y3", "is_conflict": True,
-                               "relation": "Noise", "reason": "Invalid test cluster."}]}
+                               "relation": "Noise", "reason_type": "same_scope_conflict", "reason": "Invalid test cluster."}]}
         accepted, rejected = validate_joint_abduction(data, selected, claims)
         self.assertEqual([v["cluster_pair"] for v in accepted], [["Y1", "Y2"]])
         self.assertTrue(any("representative" in v["reason"] for v in rejected))
@@ -481,13 +492,13 @@ class CamMethodTests(unittest.TestCase):
         example = real_example("condambigqa/train.jsonl")
         doc = next(d for d in example["evidence"] if d["id"] == "F2")
         quote = "Matches last only four minutes for a casual and three minutes for a ranked."
-        claims = [{**doc, "id": f"C{i+1}", "source_id": doc["id"], "answer": answer,
-                   "statement": quote, "support_span": quote} for i, answer in enumerate(("four minutes", "three minutes"))]
+        claims = [{**grounded_document(doc), "id": f"C{i+1}", "answer": answer,
+                   "statement": quote} for i, answer in enumerate(("four minutes", "three minutes"))]
         selected = [{"cluster_id": f"Y{i+1}", "claim_index": i, "weight": 1.} for i in range(2)]
-        data = {"clusters": [{"cluster_id": f"Y{i+1}", "condition": condition, "claim_id": f"C{i+1}"}
+        data = {"clusters": [cluster_metadata(f"Y{i+1}", f"C{i+1}", condition, claims[i]["sentence_ids"], "mode")
                              for i, condition in enumerate(("in casual mode", "in ranked mode"))],
                 "relations": [{"a": "Y1", "b": "Y2", "is_conflict": True,
-                               "relation": "Conditional", "reason": "Different modes."}]}
+                               "relation": "Conditional", "reason_type": "conditional_coexistence", "reason": "Different modes."}]}
         accepted, rejected = validate_joint_abduction(data, selected, claims)
         self.assertEqual(len(accepted), 1)
         self.assertEqual(rejected, [])

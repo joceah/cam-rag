@@ -8,8 +8,8 @@ import numpy as np
 
 from cam_rag.method.abduction import (normalize_joint_abduction, parse_joint_abduction,
                                       validate_joint_abduction)
-from cam_rag.method.config import CamConfig, StageOutputError
-from cam_rag.method.splitting import build_tree, conditional_proposals
+from cam_rag.method.config import StageOutputError
+from cam_rag.method.splitting import conditional_proposals
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -20,26 +20,17 @@ class IdAbductionTests(unittest.TestCase):
         cls.cases = json.loads((ROOT / "tests/fixtures/cam_engineering_regressions_real.json")
                               .read_text(encoding="utf-8"))["cases"]
 
-    def test_saved_34_62_182_221_responses_are_recovered_without_quote_matching(self):
+    def test_saved_responses_parse_but_cannot_invent_new_semantic_gate_results(self):
         for case in self.cases:
             with self.subTest(id=case["id"]):
                 data = parse_joint_abduction(case["raw_response"], case["selected"], case["claims"])
                 accepted, rejected = validate_joint_abduction(data, case["selected"], case["claims"])
-                self.assertEqual(rejected, [])
+                self.assertTrue(rejected)
                 self.assertEqual(len(data["clusters"]), 4)
-                self.assertEqual(len(accepted), 6)
-                for attribution in accepted:
-                    for side, index in zip(("a", "b"), attribution["pair"]):
-                        self.assertEqual(attribution[f"quote_{side}"], case["claims"][index]["support_span"])
-                        self.assertEqual(attribution[f"claim_id_{side}"], case["claims"][index]["id"])
+                self.assertEqual(accepted, [])
+                self.assertTrue(all("scope" not in entry for entry in data["clusters"]))
                 proposals = conditional_proposals(accepted, range(4), lambda texts: np.eye(4)[:len(texts)])
-                # Case 34 has a Noise edge; recovering its JSON must not force a four-way split.
-                expected_arity = 3 if case["id"].endswith(":34") else 4
-                self.assertTrue(proposals)
-                self.assertTrue(all(len(p.anchors) == expected_arity for p in proposals))
-                tree = build_tree(list(range(4)), proposals, np.eye(4), np.ones(4),
-                                  np.arange(4), CamConfig(mdl_lambda=0), case["claims"])
-                self.assertEqual(len(tree["children"]), expected_arity)
+                self.assertEqual(proposals, [])
 
     def test_legacy_pair_and_cluster_condition_shapes_map_by_known_ids(self):
         case = self.cases[0]
@@ -63,8 +54,8 @@ class IdAbductionTests(unittest.TestCase):
             with self.subTest(shape=list(value)):
                 data = parse_joint_abduction(json.dumps(value), selected, claims)
                 accepted, rejected = validate_joint_abduction(data, selected, claims)
-                self.assertEqual(rejected, [])
-                self.assertEqual(len(accepted), 1)
+                self.assertTrue(rejected)
+                self.assertEqual(accepted, [])
                 self.assertEqual([v["claim_id"] for v in data["clusters"]],
                                  [claims[v["claim_index"]]["id"] for v in selected])
                 self.assertEqual([v["condition"] for v in data["clusters"]], ["context A", "context B"])
@@ -88,6 +79,10 @@ class IdAbductionTests(unittest.TestCase):
     def test_unknown_or_cross_cluster_claim_id_is_not_replaced(self):
         case = self.cases[0]
         data = parse_joint_abduction(case["raw_response"], case["selected"], case["claims"])
+        for entry in data["clusters"]:
+            entry.update(scope=None, claim_status="valid")
+        for entry in data["relations"]:
+            entry["reason_type"] = "conditional_coexistence" if entry["relation"] == "Conditional" else "same_scope_conflict"
         for value in ("C999", case["claims"][1]["id"]):
             with self.subTest(claim_id=value):
                 data["clusters"][0]["claim_id"] = value

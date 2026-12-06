@@ -7,10 +7,12 @@ from itertools import combinations
 
 from jsonschema import ValidationError, validate
 
+from cam_rag.method.claims import SCOPE_SCHEMA, grounded_span, scope_key, valid_claim
 from cam_rag.method.config import StageOutputError
+from cam_rag.method.conflicts import answer_key
 from cam_rag.structured import json_blocks
 
-NORMALIZATION_POLICY = "joint-id-grounding-component-recovery-format-retry-once-v1"
+NORMALIZATION_POLICY = "joint-constraint-scope-semantic-partition-gate-v2"
 
 COMPACT_JSON_INSTRUCTION = (
     "Output COMPACT JSON: no indentation or line breaks outside string values. "
@@ -33,15 +35,19 @@ JOINT_CLUSTER_SCHEMA = {"type": "object", "properties": {
     "cluster_id": {"type": "string"},
     "claim_id": {"type": "string", "minLength": 1},
     "condition": ABDUCTION_SCHEMA["properties"]["condition_a"],
+    "scope": {"anyOf": [SCOPE_SCHEMA, {"type": "null"}]},
+    "claim_status": {"type": "string", "enum": ["valid", "invalid", "uncertain"]},
     },
-    "required": ["cluster_id", "claim_id", "condition"], "additionalProperties": False}
+    "required": ["cluster_id", "claim_id", "condition", "scope", "claim_status"], "additionalProperties": False}
 
 JOINT_RELATION_SCHEMA = {"type": "object", "properties": {
     "a": {"type": "string"}, "b": {"type": "string"},
     "is_conflict": ABDUCTION_SCHEMA["properties"]["is_conflict"],
     "relation": ABDUCTION_SCHEMA["properties"]["relation"],
+    "reason_type": {"type": "string", "enum": ["conditional_coexistence", "scope_violation",
+        "same_scope_conflict", "equivalent_condition", "compatible_answers", "insufficient_evidence"]},
     "reason": ABDUCTION_SCHEMA["properties"]["reason"]},
-    "required": ["a", "b", "is_conflict", "relation", "reason"], "additionalProperties": False}
+    "required": ["a", "b", "is_conflict", "relation", "reason_type", "reason"], "additionalProperties": False}
 
 
 def joint_abduction_prompt(query, selected, claims):
@@ -49,15 +55,17 @@ def joint_abduction_prompt(query, selected, claims):
     for item in selected:
         claim = claims[item["claim_index"]]
         sources[claim["source_id"]] = {"passage_id": claim["source_id"],
-                                       "title": claim["title"], "text": claim["text"]}
+                                       "title": claim["title"], "sentences": claim["sentence_table"]}
         representatives.append({"cluster_id": item["cluster_id"], "weight": item["weight"],
                                 "claim_id": claim["id"], "passage_id": claim["source_id"], "answer": claim["answer"],
-                                "statement": claim["statement"], "support_span": claim["support_span"]})
+                                "statement": claim["statement"], "sentence_ids": claim["sentence_ids"],
+                                "support_span": claim["support_span"], "local_scope": claim["local_scope"],
+                                "query_frame": claim["query_frame"]})
     payload = {"representatives": representatives, "sources": list(sources.values())}
     ids = [v["cluster_id"] for v in selected]
     pairs = list(combinations(ids, 2))
     relation_example = {"a": ids[0], "b": ids[1], "is_conflict": True,
-                        "relation": "Conditional", "reason": "Short source-based explanation"}
+                        "relation": "Conditional", "reason_type": "conditional_coexistence", "reason": "Distinct scopes"}
     return (f"Question: {query}\n"
             "HARD RULE 1 — CONSTRAINT VETO, BEFORE ANY CONDITION SEARCH: verify that BOTH "
             "representatives and their original evidence strictly satisfy ALL explicit constraints in Q: "
@@ -87,7 +95,7 @@ def joint_abduction_prompt(query, selected, claims):
             + "\n\nCompare ALL supplied answer clusters jointly, using only these sources. "
               "Return one compact JSON object, with exactly two arrays: clusters and relations. "
               "clusters: exactly one object for EACH supplied cluster_id, with string fields "
-              "cluster_id, claim_id, condition. Copy the supplied representative claim_id exactly; "
+              "cluster_id, claim_id, condition, scope, claim_status. Copy the supplied representative claim_id exactly; "
               "evidence is already sentence-grounded and will be recovered by ID in the backend. "
               "Give one consistent, concrete distinguishing condition "
               "per cluster, using compatible values of one unspecified split dimension, "
@@ -97,20 +105,40 @@ def joint_abduction_prompt(query, selected, claims):
               "keep its explicit work, season, role, place and date binding. For a director question, "
               "screenwriters and producers are irrelevant, not alternative conditions. Never use "
               "source names, document IDs, 'according to document A/B', or invented facts as conditions. "
-              "Keep each condition under 12 words; use empty condition if no grounded distinction exists. "
+              "Recheck the original Q and body sentences; the extracted query_frame and local_scope are hints, "
+              "not facts. Set claim_status to valid only if the source entails its answer and statement, "
+              "answers the exact requested relation for the target, and retains all explicit bindings. "
+              "Use invalid for a scope violation and uncertain when support is insufficient. "
+              "Keep each condition under 12 words; use empty condition and null scope if no grounded distinction exists. "
+              "For each nonempty condition, scope is {dimension,value,sentence_ids}: use a canonical dimension "
+              "left unspecified by Q, a concrete canonical value, and one or two original sentence IDs from "
+              "THAT representative's passage supporting the condition together with its answer. "
+              "Reuse the extracted canonical dimension/value names when supported; verify that the dimension "
+              "belongs to that query_frame's unspecified_dimensions and remains open in the original Q. "
+              "Normalize synonymous conditions to the SAME dimension/value (first and inaugural are equivalent). "
+              "Do not split synonyms, compatible answers in the same scope, or overlapping contexts. "
+              "ALL Conditional siblings must be distinct values of ONE common unspecified dimension, "
+              "forming a coherent partition for all selected members, not just plausible pairwise descriptions. "
               "Do not output quotes or support text. Use only the supplied cluster and claim IDs. "
               "relations: exactly one object for EVERY unordered pair of supplied cluster IDs, "
-              "with fields a, b (the two IDs), is_conflict (boolean), relation and reason (strings). "
+              "with fields a, b (the two IDs), is_conflict (boolean), relation, reason_type and reason (strings). "
               "Do not repeat pairs. Choose relation from Conditional or Noise. "
               "Only after HARD RULE 1 passes, Conditional means concrete text-supported contexts "
               "allow both answers to answer Q under its original constraints; "
               "their cluster conditions must be nonempty and distinct. Different source-supported "
               "times and versions are ordinary conditions; do not discard evidence just because it is older. "
-              "Respect any time or version explicitly fixed by the question. Noise means incompatible "
-              "facts under the same entity, role, time, version and prerequisite, with no grounded "
-              "condition explaining the difference. "
-              "If candidates agree, or an extracted answer concerns a different target or role, "
-              "use is_conflict=false and relation=Noise; this must not remove evidence. "
+              "Respect any time or version explicitly fixed by the question. Noise covers scope violations, "
+              "indistinguishable or unproven conditions, compatible answers, and incompatible facts under "
+              "the same prerequisites. Distinguish these cases using reason_type. "
+              "Use reason_type=conditional_coexistence only for a valid partition: Conditional and is_conflict=true. "
+              "Use scope_violation when either Claim violates Q (Noise, false; mark that Claim invalid), "
+              "same_scope_conflict for mutually exclusive facts under identical prerequisites (Noise, true), "
+              "equivalent_condition for synonymous scopes, compatible_answers for answers that can coexist, "
+              "or insufficient_evidence for unproven distinctions (the latter three: Noise, false). "
+              "A rejected split relation does not invalidate either Claim. "
+              "If candidates agree or have compatible answers, use Noise and is_conflict=false without "
+              "invalidating valid Claims. A different target or role requires scope_violation and invalid "
+              "claim_status for that representative, never for its entire answer cluster. "
               "For every is_conflict=true relation, both clusters must reference their supplied grounded claims, including Noise. "
               "Never choose truth from world knowledge or majority alone. Keep reason under 8 words. "
               "Use no markdown or prose outside JSON. " + COMPACT_JSON_INSTRUCTION)
@@ -258,8 +286,12 @@ def abduction_format_retry_prompt(query, text, selected, claims):
                 "answer": claims[v["claim_index"]]["answer"]} for v in selected]
     return (f"Question: {query}\nRepair only the JSON format of the response below. "
             "Retain its conditions and Conditional/Noise decisions; do not invent facts or new decisions. "
-            'Return one object {"clusters":[{"cluster_id":"...","claim_id":"...","condition":"..."}],'
-            '"relations":[{"a":"...","b":"...","is_conflict":true,"relation":"Conditional","reason":"..."}]}. '
+            'Return one object {"clusters":[{"cluster_id":"...","claim_id":"...","condition":"...",'
+            '"scope":{"dimension":"...","value":"...","sentence_ids":["..."]},"claim_status":"valid"}],'
+            '"relations":[{"a":"...","b":"...","is_conflict":true,"relation":"Conditional",'
+            '"reason_type":"conditional_coexistence","reason":"..."}]}. '
+            "Retain all existing scope, claim_status and reason_type fields exactly, including null scopes. "
+            "Never infer missing semantic checks or evidence IDs; incomplete components will be rejected. "
             "Include each supplied cluster once and each unordered pair once. Do not output quotes. "
             "Use unquoted JSON booleans.\nAllowed ID mapping: " + json.dumps(mapping, ensure_ascii=False)
             + "\nResponse to repair:\n" + text + "\n" + COMPACT_JSON_INSTRUCTION)
@@ -303,9 +335,9 @@ def validate_joint_abduction(data, selected, claims):
                 raise StageOutputError("Duplicate cluster relation")
             if a not in cluster_data or b not in cluster_data:
                 raise StageOutputError("Relation references missing or invalid cluster metadata")
-            proposal = {"is_conflict": item["is_conflict"], "relation": item["relation"], "reason": item["reason"]}
+            proposal = {key: item[key] for key in ("is_conflict", "relation", "reason_type", "reason")}
             for side, key in (("a", a), ("b", b)):
-                for field in ("condition", "claim_id"):
+                for field in ("condition", "claim_id", "scope", "claim_status"):
                     proposal[f"{field}_{side}"] = cluster_data[key][field]
             attribution = validate_attribution(proposal, (indices[a], indices[b]), claims)
             accepted.append({**attribution, "cluster_pair": [a, b]})
@@ -329,6 +361,22 @@ def validate_attribution(data, pair, documents):
         if data[f"claim_id_{side}"] != claim["id"]:
             raise StageOutputError(f"Abduction claim_id_{side} does not match its representative")
         result[f"quote_{side}"] = claim["support_span"]
+    reason_type = data.get("reason_type")
+    expected = {"conditional_coexistence": ("Conditional", True), "same_scope_conflict": ("Noise", True),
+                **{key: ("Noise", False) for key in ("scope_violation", "equivalent_condition",
+                                                    "compatible_answers", "insufficient_evidence")}}
+    if reason_type not in expected or expected[reason_type] != (data["relation"], data["is_conflict"]):
+        raise StageOutputError("Relation and reason_type disagree")
+    statuses = [data.get(f"claim_status_{side}") for side in ("a", "b")]
+    if any(status not in {"valid", "invalid", "uncertain"} for status in statuses):
+        raise StageOutputError("Missing representative semantic check")
+    if reason_type == "scope_violation" and "invalid" not in statuses:
+        raise StageOutputError("Scope violation must identify an invalid representative")
+    if "invalid" in statuses and reason_type != "scope_violation":
+        raise StageOutputError("An invalid representative cannot form a valid answer relation")
+    if data["is_conflict"] and statuses != ["valid", "valid"]:
+        raise StageOutputError("Both representatives must pass semantic checks")
+    result["invalid_indices"] = [i for i, status in zip(pair, statuses) if status == "invalid"]
     if not data["is_conflict"] and data["relation"] != "Noise":
         raise StageOutputError("A rejected answer divergence must use relation=Noise and is_conflict=false")
     if not data["is_conflict"]:
@@ -349,22 +397,54 @@ def validate_attribution(data, pair, documents):
             if value in {"medium", "year", "location", "series", "season", "role", "network", "production"} or re.fullmatch(
                     r"different (?:series|works|versions|productions|media|seasons|networks|entities|years)", value):
                 raise StageOutputError("Conditional attribution named a dimension instead of a concrete value")
+        for side, index in zip(("a", "b"), pair):
+            claim, scope = documents[index], data.get(f"scope_{side}")
+            if not valid_claim(claim) or not isinstance(scope, dict):
+                raise StageOutputError("Conditional anchor must pass Gate A and have a grounded scope")
+            validate(scope, SCOPE_SCHEMA)
+            dimension, value = scope_key(scope)
+            frame = claim["query_frame"]
+            if (not dimension or not value or dimension not in {answer_key(d) for d in frame["unspecified_dimensions"]}
+                    or dimension in {answer_key(c["dimension"]) for c in frame["explicit_constraints"]}):
+                raise StageOutputError("Conditions may only refine an unspecified question dimension")
+            try:
+                ids, span = grounded_span(scope["sentence_ids"], claim["sentence_table"])
+            except ValueError as error:
+                raise StageOutputError(str(error)) from error
+            result[f"scope_{side}"] = {**scope, "sentence_ids": ids, "support_span": span,
+                                       "source_id": claim["source_id"], "claim_id": claim["id"]}
+        a, b = (scope_key(result[f"scope_{side}"]) for side in ("a", "b"))
+        if a[0] != b[0] or a[1] == b[1]:
+            raise StageOutputError("Sibling conditions must be distinct canonical values of one dimension")
     return result
 
 
-def arbitrate(attributions, weights, clusters, margin):
-    """Remove lower-mass Noise clusters; retain Conditional evidence for splitting."""
+def arbitrate(attributions, weights, clusters, margin, claims, preserve_conflicts=False):
+    """Exclude invalid Claims locally; arbitrate same-scope contradictions by existing masses."""
     active, excluded = set(range(len(weights))), []
     groups = {i: members for members in clusters for i in members}
     for item in attributions:
+        exclusions = [(i, "scope_violation") for i in item["invalid_indices"]]
+        exclusions.extend((i, "uncertain_claim") for side, i in zip(("a", "b"), item["pair"])
+                          if item.get(f"claim_status_{side}") == "uncertain")
+        for i, reason in exclusions:
+            if i in active:
+                active.remove(i)
+                excluded.append({"index": i, "reason": reason,
+                                 "by": next(p for p in item["pair"] if p != i)})
+    for item in attributions:
         i, j = item["pair"]
-        if not item["is_conflict"] or item["relation"] != "Noise" or i not in active or j not in active:
+        if (preserve_conflicts or item["reason_type"] != "same_scope_conflict"
+                or i not in active or j not in active):
             continue
         wi, wj = (sum(float(weights[k]) for k in groups[a] if k in active) for a in (i, j))
         if abs(wi - wj) > margin:
             loser, winner = (i, j) if wi < wj else (j, i)
+            loser_scope = {scope_key(s) for s in claims[loser]["local_scope"]}
             for k in groups[loser]:
-                if k in active:
+                # The pair only establishes a contradiction for this representative's scope.
+                if k in active and (k == loser or (loser_scope and loser_scope == {
+                        scope_key(s) for s in claims[k]["local_scope"]})):
                     active.remove(k)
                     excluded.append({"index": k, "reason": "lower_reliability_noise", "by": winner})
     return sorted(active), excluded

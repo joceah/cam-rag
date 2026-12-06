@@ -19,7 +19,7 @@ from cam_rag.method.config import StageOutputError
 from cam_rag.method.conflicts import cluster_claims, smoothed_weights
 from cam_rag.method.generation import (CITATION_POLICY, NATIVE_TASK_DATASETS, route, select_evidence,
                                        tree_prompt)
-from cam_rag.method.splitting import SPLIT_POLICY, build_tree, conditional_proposals, leaves
+from cam_rag.method.splitting import SPLIT_POLICY, build_tree, conditional_proposals, leaves, residual_nodes
 from cam_rag.structured import first_json_object, parse_structured
 
 
@@ -138,16 +138,19 @@ class CamPipeline:
                         attributions.extend(accepted)
                         trace["rejected_attributions"].extend(rejected)
                         break
-            active, excluded = arbitrate(attributions, weights, clusters, self.config.noise_weight_margin)
+            active, excluded = arbitrate(attributions, weights, clusters, self.config.noise_weight_margin, claims,
+                                          preserve_conflicts=example["dataset"] == "faitheval"
+                                          and example["task"] == "inconsistent")
             trace["excluded"] = [{**r, "claim_id": claims[r["index"]]["id"],
                                    "evidence_id": claims[r["index"]]["source_id"],
                                    "by_evidence_id": claims[r["by"]]["source_id"]} for r in excluded]
             trace["unresolved_noise"] = [item["cluster_pair"] for item in attributions
                                          if item["is_conflict"] and item["relation"] == "Noise"
-                                         and all(any(i in active for i in clusters[labels[p]]) for p in item["pair"])]
+                                         and all(p in active for p in item["pair"])]
             proposals = conditional_proposals(attributions, active, self.encode_texts)
-            # Condition membership uses the grounded support span, not the entire passage or a model paraphrase.
-            claim_vectors = self.encode_texts([c["support_span"] for c in claims]) if proposals else None
+            # Scope vectors only screen matches; Gate C also requires grounded canonical scope equality.
+            claim_vectors = self.encode_texts(["; ".join(f"{s['dimension']}: {s['value']}" for s in c["local_scope"])
+                                                for c in claims]) if proposals else None
             tree = build_tree(active, proposals, claim_vectors, weights, labels, self.config, claims)
             trace["tree"] = tree
             nodes, trace["routing"] = route(tree, example, self.encode_texts)
@@ -161,14 +164,20 @@ class CamPipeline:
                 trace["branches"] = [{"node_id": "root", "conditions": [],
                                       "evidence_ids": [d["id"] for d in selected]}]
             else:
-                selected, trace["branches"] = select_evidence(nodes, claims, documents, self.top_k)
-            cluster_answers = {c["id"]: c["answer"] for c in trace["answer_clusters"]}
-            generation_conflicts = [{"cluster_pair": pair, "answers": [cluster_answers[c] for c in pair]}
-                                    for pair in trace["unresolved_noise"]]
+                trace["evidence_selection"] = {}
+                selected, trace["branches"] = select_evidence(
+                    nodes, claims, documents, self.top_k, residual_nodes(tree), trace["evidence_selection"])
+            selected_labels = {doc["id"]: f"Fragment {i+1}" for i, doc in enumerate(selected)}
+            generation_conflicts = [
+                {"cluster_pair": item["cluster_pair"], "answers": [claims[p]["answer"] for p in item["pair"]],
+                 "passages": [selected_labels[claims[p]["source_id"]] for p in item["pair"]]}
+                for item in attributions if item["cluster_pair"] in trace["unresolved_noise"]
+                and all(claims[p]["source_id"] in selected_labels for p in item["pair"])]
             trace.update(generation_contract="condition_first" if degenerate else
                          "task_native" if example["dataset"] in NATIVE_TASK_DATASETS else "condition_first",
                          unresolved_noise_forwarded=bool(generation_conflicts) and not degenerate)
-            prompt = tree_prompt(example, selected, trace["branches"], generation_conflicts)
+            prompt = tree_prompt(example, selected, trace["branches"], generation_conflicts,
+                                 trace.get("evidence_selection", {}).get("residual_claims", []))
             _, response = request("tree_generation", prompt, self.config.generation_max_tokens)
             # The unsplit parser follows CF too; split native tasks keep their task adapter.
             parser_method = ("condition_first" if degenerate else

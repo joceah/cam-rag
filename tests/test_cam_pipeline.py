@@ -18,14 +18,15 @@ from cam_rag.method import PROMPT_VERSIONS
 from cam_rag.method.claims import index_sentences
 from cam_rag.method.pipeline import CamPipeline
 from cam_rag.prompts import build_prompt
+from cam_fixtures import (GAME_FRAME, certify_node, claim_value, cluster_metadata, extraction_output,
+                          grounded_document, query_frame)
 
 ROOT = Path(__file__).resolve().parents[1]
 QUOTE = "Matches last only four minutes for a casual and three minutes for a ranked."
 
 
 def claim_output(answer, statement, sentence_ids):
-    return {"answer": answer, "statement": statement, "sentence_ids": sentence_ids,
-            "satisfies_all_constraints": True, "constraint_violation": ""}
+    return claim_value(answer, statement, sentence_ids)
 
 
 class OfflineRetriever:
@@ -70,11 +71,10 @@ class CamPipelineTests(unittest.TestCase):
 
     def attribution(self, relation="Conditional"):
         return {"clusters": [
-                    {"cluster_id": "Y1", "condition": "in casual mode" if relation == "Conditional" else "",
-                     "claim_id": "C1"},
-                    {"cluster_id": "Y2", "condition": "in ranked mode" if relation == "Conditional" else "",
-                     "claim_id": "C2"}],
+                    cluster_metadata("Y1", "C1", "in casual mode" if relation == "Conditional" else "", [self.sentence_id], "mode"),
+                    cluster_metadata("Y2", "C2", "in ranked mode" if relation == "Conditional" else "", [self.sentence_id], "mode")],
                 "relations": [{"a": "Y1", "b": "Y2", "is_conflict": True, "relation": relation,
+                               "reason_type": "conditional_coexistence" if relation == "Conditional" else "same_scope_conflict",
                                "reason": "Offline fixture."}]}
 
     def test_wimbledon_constraint_gate_filters_before_clustering_and_records_reasons(self):
@@ -101,7 +101,8 @@ class CamPipelineTests(unittest.TestCase):
                         else:
                             value["satisfies_all_constraints"] = check
                     data[doc["id"]].append(value)
-                client = ScriptedClient([data, {"conditions": []}])
+                frame = query_frame("last British woman at Wimbledon", "tournament winner", ["discipline"])
+                client = ScriptedClient([extraction_output(data, frame), {"conditions": []}])
                 result = CamPipeline(OfflineRetriever(docs), client, CamConfig(), 1, 20).run(example)
                 trace = result["cam_trace"]
                 self.assertEqual(trace["status"], "complete")
@@ -119,8 +120,8 @@ class CamPipelineTests(unittest.TestCase):
     def test_sentence_ids_remain_unique_across_extraction_batches(self):
         docs = self.example["evidence"][:2]
         tables = index_sentences(docs)
-        outputs = [{doc["id"]: [claim_output("same answer", doc["text"][:80],
-                                             [next(iter(tables[doc["id"]]))])]} for doc in docs]
+        outputs = [extraction_output({doc["id"]: [claim_output("same answer", doc["text"][:80],
+                                             [next(iter(tables[doc["id"]]))])]}, GAME_FRAME) for doc in docs]
         client = ScriptedClient([*outputs, {"conditions": []}])
         result = CamPipeline(OfflineRetriever(docs), client, CamConfig(claim_batch_size=1), 2, 20).run(self.example)
         self.assertEqual(result["cam_trace"]["status"], "complete")
@@ -137,7 +138,7 @@ class CamPipelineTests(unittest.TestCase):
                              if "It debuted on October 11, 2011" in text)
         extraction = {doc["id"]: [] for doc in docs}
         extraction["F7"] = [claim_output("October 11, 2011", sentence, [sid])]
-        client = ScriptedClient([extraction, {"conditions": []}])
+        client = ScriptedClient([extraction_output(extraction, GAME_FRAME), {"conditions": []}])
         result = CamPipeline(OfflineRetriever(docs), client, CamConfig(), 5, 20).run(example)
         trace = result["cam_trace"]
         self.assertEqual(trace["status"], "complete")
@@ -152,7 +153,7 @@ class CamPipelineTests(unittest.TestCase):
     def test_one_cluster_pair_two_shared_passage_leaves_one_final_call(self):
         retriever = OfflineRetriever([self.doc])
         answer = {"conditions": [{"condition": "in casual mode", "answer": "four minutes", "citations": ["P1"]}]}
-        client = ScriptedClient([self.extraction(), self.attribution(), answer])
+        client = ScriptedClient([extraction_output(self.extraction(), GAME_FRAME), self.attribution(), answer])
         pipeline = CamPipeline(retriever, client, CamConfig(), 5, 20)
         result = pipeline.run(self.example)
         trace = result["cam_trace"]
@@ -169,7 +170,7 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual(result["prediction"]["answers"][0]["evidence_ids"], ["F2"])
         self.assertTrue(all(n["evidence_ids"] == ["F2"] for n in trace["tree"]["children"]))
         self.assertEqual(len(trace["branches"]), 2)
-        self.assertIn('"passages": [', client.calls[-1]["prompt"])
+        self.assertIn('"candidate_answer": "four minutes"', client.calls[-1]["prompt"])
         self.assertEqual(client.calls[-1]["prompt"].count(self.doc["text"]), 1)
         self.assertFalse(trace["strict_degeneration"])
         self.assertEqual(sum(c["stage"] == "tree_generation" for c in trace["calls"]), 1)
@@ -193,14 +194,16 @@ class CamPipelineTests(unittest.TestCase):
                 for doc, answer in zip(docs, all_answers):
                     sid, sentence = next((sid, text) for sid, text in tables[doc["id"]].items() if "Cindy" in text)
                     extraction[doc["id"]] = [claim_output(answer, sentence[:320], [sid])]
-                joint = {"clusters": [{"cluster_id": f"Y{i+1}", "claim_id": f"C{i+1}", "condition": all_conditions[i]}
+                joint = {"clusters": [cluster_metadata(f"Y{i+1}", f"C{i+1}", all_conditions[i],
+                                                       extraction[docs[i]["id"]][0]["sentence_ids"], "adaptation")
                                       for i in range(k)],
                          "relations": [{"a": f"Y{a+1}", "b": f"Y{b+1}", "is_conflict": True,
-                                        "relation": "Conditional", "reason": "Different adaptations."}
+                                        "relation": "Conditional", "reason_type": "conditional_coexistence", "reason": "Different adaptations."}
                                        for a, b in combinations(range(k), 2)]}
                 retriever = OfflineRetriever(docs)
                 retriever.encode_texts = lambda texts: np.eye(len(texts))
-                client = ScriptedClient([extraction, joint, {"conditions": []}])
+                frame = query_frame("Cindy Lou Who", "performer", ["adaptation"])
+                client = ScriptedClient([extraction_output(extraction, frame), joint, {"conditions": []}])
                 result = CamPipeline(retriever, client, CamConfig(mdl_lambda=0), 5, 20).run(example)
                 trace = result["cam_trace"]
                 self.assertEqual(trace["status"], "complete")
@@ -215,7 +218,7 @@ class CamPipelineTests(unittest.TestCase):
     def test_consensus_skips_abduction_and_restores_exact_cf_protocol(self):
         extraction = self.extraction()
         extraction["F2"] = extraction["F2"][:1]
-        client = ScriptedClient([extraction, {"conditions": []}])
+        client = ScriptedClient([extraction_output(extraction, GAME_FRAME), {"conditions": []}])
         retriever = OfflineRetriever([self.doc])
         result = CamPipeline(retriever, client, CamConfig(), 1, 20).run(self.example)
         trace = result["cam_trace"]
@@ -228,7 +231,7 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual(client.calls[-1]["max_tokens"], CamConfig().generation_max_tokens)
 
     def test_noise_cannot_split_and_is_recorded_unresolved(self):
-        client = ScriptedClient([self.extraction(), self.attribution("Noise"), {"conditions": []}])
+        client = ScriptedClient([extraction_output(self.extraction(), GAME_FRAME), self.attribution("Noise"), {"conditions": []}])
         result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 1, 20).run(self.example)
         trace = result["cam_trace"]
         self.assertEqual(trace["status"], "complete")
@@ -251,14 +254,15 @@ class CamPipelineTests(unittest.TestCase):
         extraction = {doc["id"]: [claim_output(name, quote, [
             next(sid for sid, sentence in tables[doc["id"]].items() if quote in sentence)])]
                       for doc, name, quote in zip(docs, ("Sky", "Hulu"), quotes)}
-        joint = {"clusters": [{"cluster_id": key, "condition": "", "quote": quote}
-                              for key, quote in zip(("Y1", "Y2"), quotes)],
+        joint = {"clusters": [cluster_metadata(key, f"C{i+1}", "", [], "buyer")
+                              for i, key in enumerate(("Y1", "Y2"))],
                  "relations": [{"a": "Y1", "b": "Y2", "is_conflict": True, "relation": "Noise",
+                                "reason_type": "same_scope_conflict",
                                 "reason": "Different purchasers in the same context."}]}
         retriever = OfflineRetriever(docs)
         # Orthogonal answers isolate forwarding from embedding quality in this protocol regression.
         retriever.encode_texts = lambda texts: np.eye(len(texts))
-        client = ScriptedClient([extraction, joint, {"answer": "conflict"}])
+        client = ScriptedClient([extraction_output(extraction, GAME_FRAME), joint, {"answer": "conflict"}])
         result = CamPipeline(retriever, client, CamConfig(), 2, 20).run(example)
         trace = result["cam_trace"]
         self.assertEqual(trace["status"], "complete")
@@ -278,7 +282,7 @@ class CamPipelineTests(unittest.TestCase):
             example = json.loads(next(source))
         self.assertTrue(example["query_context"]["scenario"])
         docs = example["evidence"][:2]
-        client = ScriptedClient([{d["id"]: [] for d in docs}, {"conditions": []}])
+        client = ScriptedClient([extraction_output({d["id"]: [] for d in docs}, GAME_FRAME), {"conditions": []}])
         retriever = OfflineRetriever(docs)
         result = CamPipeline(retriever, client, CamConfig(), 2, 20).run(example)
         self.assertEqual(result["cam_trace"]["status"], "complete")
@@ -296,7 +300,7 @@ class CamPipelineTests(unittest.TestCase):
         doc = next(d for d in example["evidence"] if d["id"] == "P10")
         response = {"conditions": [{"condition": "supplied scenario", "answer": "no",
                                     "citations": ["Fragment 1"], "condition_citations": []}]}
-        client = ScriptedClient([{doc["id"]: []}, response])
+        client = ScriptedClient([extraction_output({doc["id"]: []}, GAME_FRAME), response])
         result = CamPipeline(OfflineRetriever([doc]), client, CamConfig(), 1, 20).run(example)
         self.assertEqual(result["cam_trace"]["status"], "complete")
         final = result["cam_trace"]["calls"][-1]
@@ -326,11 +330,17 @@ class CamPipelineTests(unittest.TestCase):
         other = {"id": "other", "conditions": ["other scope"], "indices": [0],
                  "weight": 1., "claim_weights": {"C1": 1.},
                  "evidence_ids": [docs[0]["id"]], "children": []}
-        tree = {"id": "root", "children": [chosen, other]}
+        fixture_claims = []
+        for p, doc in enumerate(docs, 1):
+            for _ in extraction[doc["id"]]:
+                fixture_claims.append({**grounded_document(doc, p), "id": f"C{len(fixture_claims)+1}"})
+        certify_node(chosen, fixture_claims, 3)
+        certify_node(other, fixture_claims, 0)
+        tree = {"id": "root", "children": [chosen, other], "residual_indices": []}
         for routed, expected, chosen_indices in (([chosen], (3, 4, 5), (3, 4, 5)),
                                                   ([chosen, other], (0, 3, 4), (3, 4))):
             with self.subTest(routed=[node["id"] for node in routed]):
-                client = ScriptedClient([extraction, {"conditions": []}])
+                client = ScriptedClient([extraction_output(extraction, GAME_FRAME), {"conditions": []}])
                 with patch("cam_rag.method.pipeline.arbitrate", return_value=(active, excluded)), \
                      patch("cam_rag.method.pipeline.build_tree", return_value=tree), \
                      patch("cam_rag.method.pipeline.route", return_value=(routed, {"mode": "scripted"})):
@@ -343,7 +353,7 @@ class CamPipelineTests(unittest.TestCase):
     def test_invalid_sentence_id_is_rejected_without_losing_valid_peer(self):
         extraction = self.extraction()
         extraction["F2"][0]["sentence_ids"] = ["P999-S1"]
-        client = ScriptedClient([extraction, {"conditions": []}])
+        client = ScriptedClient([extraction_output(extraction, GAME_FRAME), {"conditions": []}])
         result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 1, 20).run(self.example)
         trace = result["cam_trace"]
         self.assertEqual(trace["status"], "complete")
@@ -351,14 +361,14 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual([c["answer"] for c in trace["claims"]], ["three minutes"])
         self.assertEqual(len(trace["rejected_claims"]), 1)
         self.assertEqual(trace["rejected_claims"][0]["source_id"], "F2")
-        self.assertIn("no valid sentence IDs", trace["rejected_claims"][0]["reason"])
+        self.assertIn("Every sentence ID", trace["rejected_claims"][0]["reason"])
         self.assertEqual(len(client.calls), 2)
 
     def test_sentence_lookup_preserves_source_whitespace(self):
         extraction = self.extraction()
         extraction["F2"] = extraction["F2"][:1]
         doc = {**self.doc, "text": self.doc["text"].replace(" ", "\t ")}
-        client = ScriptedClient([extraction, {"conditions": []}])
+        client = ScriptedClient([extraction_output(extraction, GAME_FRAME), {"conditions": []}])
         result = CamPipeline(OfflineRetriever([doc]), client, CamConfig(), 1, 20).run(self.example)
         self.assertEqual(result["cam_trace"]["status"], "complete")
         self.assertEqual(result["cam_trace"]["rejected_claims"], [])
@@ -367,7 +377,7 @@ class CamPipelineTests(unittest.TestCase):
     def test_http_retry_counts_are_not_reduced_to_stage_count(self):
         extraction = self.extraction()
         extraction["F2"] = extraction["F2"][:1]
-        client = ScriptedClient([extraction, {"conditions": []}])
+        client = ScriptedClient([extraction_output(extraction, GAME_FRAME), {"conditions": []}])
         generate = client.generate
         def generate_with_retry(prompt, max_tokens, json_schema=None):
             result = generate(prompt, max_tokens, json_schema)
@@ -387,7 +397,7 @@ class CamPipelineTests(unittest.TestCase):
     def test_abduction_format_retry_is_bounded_and_recorded(self):
         for repaired in (self.attribution(), "still not JSON"):
             with self.subTest(repair_succeeds=isinstance(repaired, dict)):
-                client = ScriptedClient([self.extraction(), "not an attribution object", repaired, {"conditions": []}])
+                client = ScriptedClient([extraction_output(self.extraction(), GAME_FRAME), "not an attribution object", repaired, {"conditions": []}])
                 result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 1, 20).run(self.example)
                 trace = result["cam_trace"]
                 self.assertEqual(trace["status"], "complete")
@@ -403,7 +413,7 @@ class CamPipelineTests(unittest.TestCase):
     def test_invalid_claim_reference_rejects_relation_without_format_retry(self):
         invalid = self.attribution()
         invalid["clusters"][0]["claim_id"] = "C999"
-        client = ScriptedClient([self.extraction(), invalid, {"conditions": []}])
+        client = ScriptedClient([extraction_output(self.extraction(), GAME_FRAME), invalid, {"conditions": []}])
         result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 1, 20).run(self.example)
         trace = result["cam_trace"]
         self.assertEqual(trace["status"], "complete")
@@ -420,11 +430,12 @@ class CamPipelineTests(unittest.TestCase):
         extraction = {d["id"]: [claim_output(answer, d["text"][:100], [next(iter(tables[d["id"]]))])]
                       for d, answer in zip(docs, ("1", "2", "3", "4", "4", "5", "5"))}
         selected = ("Y4", "Y5", "Y3", "Y2")
-        joint = {"clusters": [{"cluster_id": key, "condition": "", "quote": ""}
-                               for key in selected],
+        representatives = dict(zip(selected, ("C4", "C6", "C3", "C2")))
+        joint = {"clusters": [cluster_metadata(key, representatives[key], "", []) for key in selected],
                  "relations": [{"a": a, "b": b, "is_conflict": False, "relation": "Noise",
+                                "reason_type": "compatible_answers",
                                 "reason": "Scripted ordering check."} for a, b in combinations(selected, 2)]}
-        client = ScriptedClient([extraction, joint, {"conditions": []}])
+        client = ScriptedClient([extraction_output(extraction, GAME_FRAME), joint, {"conditions": []}])
         result = CamPipeline(OfflineRetriever(docs), client, CamConfig(claim_batch_size=7), 5, 20).run(self.example)
         trace = result["cam_trace"]
         self.assertEqual(trace["status"], "complete")
