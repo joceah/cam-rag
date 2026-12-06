@@ -48,10 +48,11 @@ def cluster_claims(claims, vectors, threshold):
 
 
 def smoothed_weights(claims, clusters):
-    """Share passage mass across its claims, then log-smooth each answer cluster.
+    """Smoothed cluster masses, distinct from within-leaf passage priorities.
 
     raw(u) = sigmoid(cosine_relevance) * source_prior / claims_in_passage
     W_y = log2(1 + sum(raw(u) for u in y)); distribute W_y in raw proportions.
+    These masses define entropy and leaf W, never the within-leaf passage order.
     Missing source priors explicitly mean 1.0, not independently verified truth.
     """
     counts = Counter(c["source_id"] for c in claims)

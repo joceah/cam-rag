@@ -9,15 +9,17 @@ from jsonschema import ValidationError, validate
 
 from cam_rag.client import TRUNCATION_RETRY_POLICY
 from cam_rag.method import PROMPT_VERSIONS
-from cam_rag.method.abduction import (JOINT_ABDUCTION_SCHEMA, joint_abduction_prompt,
+from cam_rag.method.abduction import (JOINT_ABDUCTION_SCHEMA, NORMALIZATION_POLICY,
+                                      abduction_format_retry_prompt, joint_abduction_prompt,
+                                      joint_abduction_schema, parse_joint_abduction,
                                       arbitrate, validate_joint_abduction)
 from cam_rag.method.claims import (VALIDATION_POLICY, claim_batch_schema, claim_prompt, claim_schema,
                                    index_sentences, materialize_claims)
 from cam_rag.method.config import StageOutputError
 from cam_rag.method.conflicts import cluster_claims, smoothed_weights
 from cam_rag.method.generation import (CITATION_POLICY, NATIVE_TASK_DATASETS, route, select_evidence,
-                                       select_unsplit_evidence, strict_degeneration, tree_prompt)
-from cam_rag.method.splitting import SplitProposal, build_tree, leaves
+                                       tree_prompt)
+from cam_rag.method.splitting import SPLIT_POLICY, build_tree, conditional_proposals, leaves
 from cam_rag.structured import first_json_object, parse_structured
 
 
@@ -43,6 +45,8 @@ class CamPipeline:
             retrieval_ms = 1000 * (time.perf_counter() - retrieval_start)
         trace = {"method_version": "v2", "client_retry_policy": TRUNCATION_RETRY_POLICY,
                  "prompt_versions": dict(PROMPT_VERSIONS), "claim_validation_policy": VALIDATION_POLICY,
+                 "split_policy": SPLIT_POLICY, "abduction_normalization_policy": NORMALIZATION_POLICY,
+                 "abduction_format_retries": 0,
                  "citation_policy": CITATION_POLICY,
                  "candidate_ids": [d["id"] for d in documents],
                  "calls": [], "branches": [], "rejected_claims": [], "constraint_filtered_count": 0}
@@ -54,7 +58,7 @@ class CamPipeline:
         recorded = {request_key(c["stage"], c["prompt"], c["max_tokens"], c["schema"], c["validation_schema"]): c
                     for c in (replay or {}).get("calls", []) if c["response"]["finish_reason"] == "stop"}
 
-        def request(stage, prompt, budget, schema=None, validation_schema=None):
+        def request(stage, prompt, budget, schema=None, validation_schema=None, parser=None):
             start = time.perf_counter()
             validation_schema = validation_schema if validation_schema is not None else schema
             key = request_key(stage, prompt, budget, schema, validation_schema)
@@ -69,10 +73,12 @@ class CamPipeline:
             if response["finish_reason"] == "length":
                 raise StageOutputError(f"{stage}: truncated at {budget} output tokens")
             try:
-                data = first_json_object(response["text"])
+                data = parser(response["text"]) if parser else first_json_object(response["text"])
                 validate(data, validation_schema)
             except ValidationError as error:
                 raise StageOutputError(f"{stage}: invalid structured output: {error.message}") from error
+            if parser:
+                trace["calls"][-1]["normalized_output"] = data
             return data, response
 
         try:
@@ -111,16 +117,27 @@ class CamPipeline:
             attributions = []
             trace["attributions"] = attributions
             if len(selected_clusters) > 1:
-                data = None
-                try:
-                    data, _ = request("joint_abduction", joint_abduction_prompt(example["query"], selected_clusters, claims),
-                                      self.config.abduction_max_tokens, validation_schema=JOINT_ABDUCTION_SCHEMA)
-                except StageOutputError as error:
-                    trace["rejected_attributions"].append({"kind": "joint_output", "proposal": data, "reason": str(error)})
-                else:
-                    accepted, rejected = validate_joint_abduction(data, selected_clusters, claims)
-                    attributions.extend(accepted)
-                    trace["rejected_attributions"].extend(rejected)
+                prompt = joint_abduction_prompt(example["query"], selected_clusters, claims)
+                wire_schema = joint_abduction_schema(selected_clusters, claims)
+                for attempt in range(2):
+                    data = None
+                    stage = "joint_abduction" if attempt == 0 else "joint_abduction:format_retry"
+                    try:
+                        data, _ = request(stage, prompt, self.config.abduction_max_tokens,
+                                          schema=wire_schema, validation_schema=JOINT_ABDUCTION_SCHEMA,
+                                          parser=lambda text: parse_joint_abduction(text, selected_clusters, claims))
+                    except StageOutputError as error:
+                        trace["rejected_attributions"].append(
+                            {"kind": "joint_output", "proposal": data, "reason": str(error)})
+                        if attempt == 0:
+                            trace["abduction_format_retries"] = 1
+                            prompt = abduction_format_retry_prompt(
+                                example["query"], trace["calls"][-1]["response"]["text"], selected_clusters, claims)
+                    else:
+                        accepted, rejected = validate_joint_abduction(data, selected_clusters, claims)
+                        attributions.extend(accepted)
+                        trace["rejected_attributions"].extend(rejected)
+                        break
             active, excluded = arbitrate(attributions, weights, clusters, self.config.noise_weight_margin)
             trace["excluded"] = [{**r, "claim_id": claims[r["index"]]["id"],
                                    "evidence_id": claims[r["index"]]["source_id"],
@@ -128,23 +145,19 @@ class CamPipeline:
             trace["unresolved_noise"] = [item["cluster_pair"] for item in attributions
                                          if item["is_conflict"] and item["relation"] == "Noise"
                                          and all(any(i in active for i in clusters[labels[p]]) for p in item["pair"])]
-            proposals = []
-            for item in attributions:
-                if item["relation"] == "Conditional" and set(item["pair"]).issubset(active):
-                    conditions = (item["condition_a"], item["condition_b"])
-                    proposals.append(SplitProposal(tuple(item["pair"]), conditions, self.encode_texts(conditions)))
+            proposals = conditional_proposals(attributions, active, self.encode_texts)
             # Condition membership uses the grounded support span, not the entire passage or a model paraphrase.
             claim_vectors = self.encode_texts([c["support_span"] for c in claims]) if proposals else None
             tree = build_tree(active, proposals, claim_vectors, weights, labels, self.config, claims)
             trace["tree"] = tree
             nodes, trace["routing"] = route(tree, example, self.encode_texts)
             tree_leaves = leaves(tree)
-            degenerate = strict_degeneration(tree_leaves)
+            degenerate = len(tree_leaves) == 1
             trace.update(generation_mode="single_call", tree_leaf_count=len(tree_leaves),
                          strict_degeneration=degenerate, arbitration_applied_to_generation=not degenerate)
             if degenerate:
-                # No-split keeps legal extracted evidence first, including low retrieval ranks.
-                selected = select_unsplit_evidence(claims, weights, documents, self.top_k)
+                # Strict degeneration restores the exact dense Top-K and standard CF request.
+                selected = documents[:self.top_k]
                 trace["branches"] = [{"node_id": "root", "conditions": [],
                                       "evidence_ids": [d["id"] for d in selected]}]
             else:
@@ -152,16 +165,14 @@ class CamPipeline:
             cluster_answers = {c["id"]: c["answer"] for c in trace["answer_clusters"]}
             generation_conflicts = [{"cluster_pair": pair, "answers": [cluster_answers[c] for c in pair]}
                                     for pair in trace["unresolved_noise"]]
-            flat_degeneration = degenerate and example["dataset"] == "conditionalqa"
-            trace.update(generation_contract="flat" if flat_degeneration else
+            trace.update(generation_contract="condition_first" if degenerate else
                          "task_native" if example["dataset"] in NATIVE_TASK_DATASETS else "condition_first",
-                         unresolved_noise_forwarded=bool(generation_conflicts) and not flat_degeneration)
+                         unresolved_noise_forwarded=bool(generation_conflicts) and not degenerate)
             prompt = tree_prompt(example, selected, trace["branches"], generation_conflicts)
             _, response = request("tree_generation", prompt, self.config.generation_max_tokens)
-            # ConditionalQA adds brief reasoning only on the split path; unsplit uses Flat exactly.
-            # Reasoning remains in the saved raw response/trace and is not part of scored answers.
-            # Recovery must accept the same native fields as the prompt, including a lone FaithEval answer.
-            parser_method = "flat" if example["dataset"] in NATIVE_TASK_DATASETS else "cam_rag"
+            # The unsplit parser follows CF too; split native tasks keep their task adapter.
+            parser_method = ("condition_first" if degenerate else
+                             "flat" if example["dataset"] in NATIVE_TASK_DATASETS else "cam_rag")
             trace["citation_aliases"] = {} if degenerate else {
                 label: f"Fragment {i+1}" for i in range(len(selected)) for label in (f"P{i+1}", f"[P{i+1}]")}
             prediction, _ = parse_structured(response["text"], selected, example["dataset"],

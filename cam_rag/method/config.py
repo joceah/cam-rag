@@ -19,7 +19,7 @@ class CamConfig:
     cluster_sim_threshold: float = 0.85
     abduction_top_clusters: int = 4
     mdl_lambda: float = 0.1
-    max_depth: int = 2
+    max_depth: int = 1
     noise_weight_margin: float = 0.1
     abduction_max_tokens: int = 768
     generation_max_tokens: int = 2048

@@ -71,9 +71,9 @@ class CamPipelineTests(unittest.TestCase):
     def attribution(self, relation="Conditional"):
         return {"clusters": [
                     {"cluster_id": "Y1", "condition": "in casual mode" if relation == "Conditional" else "",
-                     "quote": QUOTE},
+                     "claim_id": "C1"},
                     {"cluster_id": "Y2", "condition": "in ranked mode" if relation == "Conditional" else "",
-                     "quote": QUOTE}],
+                     "claim_id": "C2"}],
                 "relations": [{"a": "Y1", "b": "Y2", "is_conflict": True, "relation": relation,
                                "reason": "Offline fixture."}]}
 
@@ -111,7 +111,9 @@ class CamPipelineTests(unittest.TestCase):
                 self.assertTrue(all(r["reason"] for r in trace["rejected_claims"]))
                 self.assertTrue(trace["abduction_skipped"])
                 self.assertEqual(trace["tree"]["evidence_ids"], ["F1"])
-                self.assertEqual(result["evidence_ids"], ["F1"])
+                self.assertEqual(result["evidence_ids"], ["F5"])
+                self.assertEqual(client.calls[-1]["prompt"], build_prompt(
+                    example, OfflineRetriever(docs).documents[:1], "condition_first"))
                 self.assertEqual(len(client.calls), 2)
 
     def test_sentence_ids_remain_unique_across_extraction_batches(self):
@@ -126,7 +128,7 @@ class CamPipelineTests(unittest.TestCase):
         self.assertIn("[P2-S1]", client.calls[1]["prompt"])
         self.assertNotIn("[P1-S1]", client.calls[1]["prompt"])
 
-    def test_unsplit_generation_keeps_real_f7_before_retrieval_fillers(self):
+    def test_unsplit_generation_restores_original_topk_despite_f7_claim(self):
         with (ROOT / "data/normalized/condambigqa/train.jsonl").open(encoding="utf-8") as source:
             example = json.loads(next(islice(source, 5, 6)))
         docs = example["evidence"][:8]
@@ -140,7 +142,9 @@ class CamPipelineTests(unittest.TestCase):
         trace = result["cam_trace"]
         self.assertEqual(trace["status"], "complete")
         self.assertTrue(trace["strict_degeneration"])
-        self.assertEqual(result["evidence_ids"], ["F7", "F1", "F2", "F3", "F4"])
+        self.assertEqual(result["evidence_ids"], ["F1", "F2", "F3", "F4", "F5"])
+        self.assertEqual(client.calls[-1]["prompt"], build_prompt(
+            example, OfflineRetriever(docs).documents[:5], "condition_first"))
         self.assertEqual(trace["tree"]["evidence_ids"], ["F7"])
         self.assertEqual(len(trace["branches"][0]["evidence_ids"]), 5)
         self.assertEqual(trace["claims"][0]["support_span"], sentence)
@@ -158,7 +162,7 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual(trace["tree_leaf_count"], 2)
         self.assertEqual(len(client.calls), 3)
         self.assertIsNotNone(client.calls[0]["schema"])
-        self.assertIsNone(client.calls[1]["schema"])
+        self.assertIsNotNone(client.calls[1]["schema"])
         self.assertIsNone(client.calls[2]["schema"])
         self.assertIsNotNone(trace["calls"][1]["validation_schema"])
         self.assertEqual(result["evidence_ids"], ["F2"])
@@ -173,6 +177,40 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual(replayed["cam_trace"]["llm_calls"], 0)
         self.assertEqual(replayed["cam_trace"]["logical_llm_calls"], 3)
         self.assertEqual(replayed["usage"]["total_tokens"], 0)
+
+    def test_joint_three_and_four_way_outputs_make_one_level_trees(self):
+        with (ROOT / "data/normalized/condambigqa/train.jsonl").open(encoding="utf-8") as source:
+            example = json.loads(next(islice(source, 210, 211)))
+        by_id = {d["id"]: d for d in example["evidence"]}
+        all_docs = [by_id[pid] for pid in ("F1", "F2", "F11", "F7")]
+        all_answers = ("Taylor Momsen", "Arianna Afsar", "Kayley Stallings and Issadora Ava Tulalian", "Amelia Minto")
+        all_conditions = ("in the 2000 film", "in the 2001 musical", "in the 2009 musical", "in the 2020 TV adaptation")
+        for k in (3, 4):
+            with self.subTest(k=k):
+                docs = all_docs[:k]
+                tables = index_sentences(docs)
+                extraction = {}
+                for doc, answer in zip(docs, all_answers):
+                    sid, sentence = next((sid, text) for sid, text in tables[doc["id"]].items() if "Cindy" in text)
+                    extraction[doc["id"]] = [claim_output(answer, sentence[:320], [sid])]
+                joint = {"clusters": [{"cluster_id": f"Y{i+1}", "claim_id": f"C{i+1}", "condition": all_conditions[i]}
+                                      for i in range(k)],
+                         "relations": [{"a": f"Y{a+1}", "b": f"Y{b+1}", "is_conflict": True,
+                                        "relation": "Conditional", "reason": "Different adaptations."}
+                                       for a, b in combinations(range(k), 2)]}
+                retriever = OfflineRetriever(docs)
+                retriever.encode_texts = lambda texts: np.eye(len(texts))
+                client = ScriptedClient([extraction, joint, {"conditions": []}])
+                result = CamPipeline(retriever, client, CamConfig(mdl_lambda=0), 5, 20).run(example)
+                trace = result["cam_trace"]
+                self.assertEqual(trace["status"], "complete")
+                self.assertEqual(len(trace["tree"]["children"]), k)
+                self.assertEqual(trace["tree_leaf_count"], k)
+                self.assertTrue(all(not child["children"] for child in trace["tree"]["children"]))
+                self.assertEqual(len(trace["calls"]), 3)
+                self.assertEqual(trace["abduction_format_retries"], 0)
+                self.assertEqual(client.calls[1]["schema"]["properties"]["clusters"]["maxItems"], k)
+                self.assertEqual(set(result["evidence_ids"]), {d["id"] for d in docs})
 
     def test_consensus_skips_abduction_and_restores_exact_cf_protocol(self):
         extraction = self.extraction()
@@ -198,10 +236,11 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual(trace["tree"]["candidate_splits"], [])
         self.assertEqual(trace["unresolved_noise"], [["Y1", "Y2"]])
         self.assertTrue(trace["strict_degeneration"])
-        self.assertTrue(trace["unresolved_noise_forwarded"])
-        self.assertIn("Unresolved evidence conflicts", client.calls[-1]["prompt"])
+        self.assertFalse(trace["unresolved_noise_forwarded"])
+        self.assertEqual(client.calls[-1]["prompt"], build_prompt(
+            self.example, OfflineRetriever([self.doc]).documents, "condition_first"))
 
-    def test_unsplit_faitheval_noise_reaches_native_final_generation(self):
+    def test_unsplit_faitheval_noise_keeps_exact_cf_generation(self):
         with (ROOT / "data/normalized/faitheval/inconsistent/test.jsonl").open(encoding="utf-8") as source:
             example = json.loads(next(source))
         docs = example["evidence"]
@@ -226,14 +265,12 @@ class CamPipelineTests(unittest.TestCase):
         self.assertTrue(trace["strict_degeneration"])
         self.assertEqual(trace["prompt_versions"], PROMPT_VERSIONS)
         self.assertEqual(trace["unresolved_noise"], [["Y1", "Y2"]])
-        self.assertTrue(trace["unresolved_noise_forwarded"])
-        self.assertEqual(trace["generation_contract"], "task_native")
+        self.assertFalse(trace["unresolved_noise_forwarded"])
+        self.assertEqual(trace["generation_contract"], "condition_first")
         prompt = client.calls[-1]["prompt"]
-        self.assertIn(answer_contract(example), prompt)
-        self.assertIn('"Sky"', prompt)
-        self.assertIn('"Hulu"', prompt)
-        self.assertIn("Unresolved evidence conflicts", prompt)
-        self.assertNotIn('"conditions":', prompt)
+        self.assertEqual(prompt, build_prompt(example, retriever.documents, "condition_first"))
+        self.assertNotIn("Unresolved evidence conflicts", prompt)
+        self.assertIn('"conditions":', prompt)
         self.assertEqual(result["prediction"]["final_answer"], "conflict")
 
     def test_empty_claims_with_real_scenario_restore_original_documents(self):
@@ -241,31 +278,31 @@ class CamPipelineTests(unittest.TestCase):
             example = json.loads(next(source))
         self.assertTrue(example["query_context"]["scenario"])
         docs = example["evidence"][:2]
-        client = ScriptedClient([{d["id"]: [] for d in docs}, {"answers": []}])
+        client = ScriptedClient([{d["id"]: [] for d in docs}, {"conditions": []}])
         retriever = OfflineRetriever(docs)
         result = CamPipeline(retriever, client, CamConfig(), 2, 20).run(example)
         self.assertEqual(result["cam_trace"]["status"], "complete")
         self.assertEqual(result["cam_trace"]["prompt_versions"], PROMPT_VERSIONS)
         self.assertTrue(result["cam_trace"]["strict_degeneration"])
         self.assertEqual(result["evidence_ids"], [d["id"] for d in docs])
-        self.assertIn(answer_contract(example), client.calls[-1]["prompt"])
-        self.assertEqual(client.calls[-1]["prompt"], build_prompt(example, retriever.documents, "flat"))
-        self.assertEqual(result["cam_trace"]["generation_contract"], "flat")
+        self.assertEqual(client.calls[-1]["prompt"], build_prompt(example, retriever.documents, "condition_first"))
+        self.assertEqual(result["cam_trace"]["generation_contract"], "condition_first")
         self.assertFalse(result["cam_trace"]["unresolved_noise_forwarded"])
         self.assertEqual(result["prediction"]["answers"], [])
 
-    def test_conditional_flat_degeneration_preserves_native_scoring(self):
+    def test_conditional_cf_degeneration_preserves_native_scoring(self):
         with (ROOT / "data/normalized/conditionalqa/train.jsonl").open(encoding="utf-8") as source:
             example = next(r for r in map(json.loads, source) if r["id"] == "conditionalqa:v1_0:train:356")
         doc = next(d for d in example["evidence"] if d["id"] == "P10")
-        response = {"answers": [{"answer": "no", "citations": ["Fragment 1"], "condition_citations": []}]}
+        response = {"conditions": [{"condition": "supplied scenario", "answer": "no",
+                                    "citations": ["Fragment 1"], "condition_citations": []}]}
         client = ScriptedClient([{doc["id"]: []}, response])
         result = CamPipeline(OfflineRetriever([doc]), client, CamConfig(), 1, 20).run(example)
         self.assertEqual(result["cam_trace"]["status"], "complete")
         final = result["cam_trace"]["calls"][-1]
         saved = json.loads(final["response"]["text"])
-        self.assertEqual(list(saved), ["answers"])
-        self.assertEqual(final["prompt"], build_prompt(example, [doc], "flat"))
+        self.assertEqual(list(saved), ["conditions"])
+        self.assertEqual(final["prompt"], build_prompt(example, [doc], "condition_first"))
         self.assertNotIn('First field: "reasoning"', final["prompt"])
         self.assertEqual(result["prediction"]["answers"][0]["condition_evidence_ids"], [])
         self.assertEqual(score(example, result["prediction"])["F1_with_conditions"], 1.0)
@@ -347,19 +384,32 @@ class CamPipelineTests(unittest.TestCase):
         self.assertEqual(result["truncation_retries"], 1)
         self.assertEqual(result["usage"]["total_tokens"], 45)
 
-    def test_bad_abduction_request_output_does_not_abort_generation(self):
-        long_quote = self.attribution()
-        long_quote["clusters"][0]["quote"] = QUOTE * 5
-        for invalid in (long_quote, "not an attribution object"):
-            with self.subTest(invalid_type=type(invalid).__name__):
-                client = ScriptedClient([self.extraction(), invalid, {"conditions": []}])
+    def test_abduction_format_retry_is_bounded_and_recorded(self):
+        for repaired in (self.attribution(), "still not JSON"):
+            with self.subTest(repair_succeeds=isinstance(repaired, dict)):
+                client = ScriptedClient([self.extraction(), "not an attribution object", repaired, {"conditions": []}])
                 result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 1, 20).run(self.example)
                 trace = result["cam_trace"]
                 self.assertEqual(trace["status"], "complete")
                 self.assertGreaterEqual(len(trace["rejected_attributions"]), 1)
-                reasons = [v["reason"] for v in trace["rejected_attributions"]]
-                self.assertTrue(any("too long" in v or "invalid structured output" in v for v in reasons))
+                self.assertEqual(trace["abduction_format_retries"], 1)
+                self.assertEqual([c["stage"] for c in trace["calls"]], [
+                    "answer_extraction:0", "joint_abduction", "joint_abduction:format_retry", "tree_generation"])
+                self.assertEqual(trace["llm_calls"], 4)
+                self.assertEqual(trace["logical_stage_requests"], 4)
+                self.assertEqual(trace["tree_leaf_count"], 2 if isinstance(repaired, dict) else 1)
                 self.assertEqual(trace["calls"][-1]["stage"], "tree_generation")
+
+    def test_invalid_claim_reference_rejects_relation_without_format_retry(self):
+        invalid = self.attribution()
+        invalid["clusters"][0]["claim_id"] = "C999"
+        client = ScriptedClient([self.extraction(), invalid, {"conditions": []}])
+        result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 1, 20).run(self.example)
+        trace = result["cam_trace"]
+        self.assertEqual(trace["status"], "complete")
+        self.assertEqual(trace["abduction_format_retries"], 0)
+        self.assertEqual(trace["tree_leaf_count"], 1)
+        self.assertTrue(any("representative" in v["reason"] for v in trace["rejected_attributions"]))
 
     def test_top_four_clusters_use_total_mass_in_one_joint_call(self):
         # Native passages with scripted numeric answers create five clusters;

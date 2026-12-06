@@ -1,0 +1,933 @@
+{
+  "source_run": "results/condambigqa_split_first50_refactor_qwen3_8b_20261205/cam/predictions.jsonl",
+  "cases": [
+    {
+      "id": "condambigqa:2k:train:34",
+      "query": "When did us currency leave the gold standard?",
+      "claims": [
+        {
+          "id": "C7",
+          "title": "Money",
+          "text": "By 1900, most of the industrializing nations were on some form of a gold standard, with paper notes and silver coins constituting the circulating medium. Private banks and governments across the world followed Gresham's law: keeping gold and silver paid but paying out in notes. This did not happen all around the world at the same time, but occurred sporadically, generally in times of war or financial crisis, beginning in the early part of the 20th century and continuing across the world until the late 20th century, when the regime of floating fiat currencies came into force. One of the last countries to break away from the gold standard was the United States in 1971.",
+          "source_score": 13.531449317932129,
+          "retrieval_score": 0.7943102121353149,
+          "answer": "1971",
+          "statement": "One of the last countries to break away from the gold standard was the United States in 1971.",
+          "sentence_ids": [
+            "P6-S4"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "One of the last countries to break away from the gold standard was the United States in 1971.",
+          "source_id": "F11"
+        },
+        {
+          "id": "C1",
+          "title": "March 1968",
+          "text": "The United States departed from the gold standard by eliminating the mandate that U.S. currency deposits be backed by the U.S. gold reserve at the rate of 25 cents per dollar, and eliminated the requirement for backing notes.",
+          "source_score": 13.960906028747559,
+          "retrieval_score": 0.8200867176055908,
+          "answer": "March 1968",
+          "statement": "The United States departed from the gold standard by eliminating the mandate that U.S. currency deposits be backed by the U.S. gold reserve at the rate of 25 cents per dollar, and eliminated the requirement for backing notes.",
+          "sentence_ids": [
+            "P1-S1"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "The United States departed from the gold standard by eliminating the mandate that U.S. currency deposits be backed by the U.S. gold reserve at the rate of 25 cents per dollar, and eliminated the requirement for backing notes.",
+          "source_id": "F1"
+        },
+        {
+          "id": "C8",
+          "title": "United States dollar",
+          "text": "Though the dollar came under the gold standard de jure only after 1900, the bimetallic era was ended de facto when the Coinage Act of 1873 suspended the minting of the standard silver dollar of , the only fully legal tender coin that individuals could convert bullion into in unlimited (or Free silver) quantities, and right at the onset of the silver rush from the Comstock Lode in the 1870s. This was the so-called \"Crime of '73\".",
+          "source_score": 13.5029935836792,
+          "retrieval_score": 0.7939187288284302,
+          "answer": "1873",
+          "statement": "The bimetallic era was ended de facto when the Coinage Act of 1873 suspended the minting of the standard silver dollar of , the only fully legal tender coin that individuals could convert bullion into in unlimited (or Free silver) quantities.",
+          "sentence_ids": [
+            "P7-S2"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "This was the so-called \"Crime of '73\".",
+          "source_id": "F12"
+        },
+        {
+          "id": "C16",
+          "title": "United States dollar",
+          "text": "After 1968 a series of revisions to the gold peg was implemented, culminating in the Nixon Shock of August 15, 1971, which suddenly ended the convertibility of dollars to gold. The U.S. dollar has since floated freely on the foreign exchange markets.",
+          "source_score": 13.470623016357422,
+          "retrieval_score": 0.7781984210014343,
+          "answer": "In 1971, the convertibility of dollars to gold was suddenly ended.",
+          "statement": "The Nixon Shock of August 15, 1971, suddenly ended the convertibility of dollars to gold.",
+          "sentence_ids": [
+            "P15-S1"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "After 1968 a series of revisions to the gold peg was implemented, culminating in the Nixon Shock of August 15, 1971, which suddenly ended the convertibility of dollars to gold.",
+          "source_id": "F14"
+        }
+      ],
+      "selected": [
+        {
+          "cluster_id": "Y4",
+          "claim_index": 0,
+          "weight": 1.7701828014454473
+        },
+        {
+          "cluster_id": "Y1",
+          "claim_index": 1,
+          "weight": 1.2540138584125877
+        },
+        {
+          "cluster_id": "Y6",
+          "claim_index": 2,
+          "weight": 1.2488555588326444
+        },
+        {
+          "cluster_id": "Y11",
+          "claim_index": 3,
+          "weight": 1.2425790489071074
+        }
+      ],
+      "raw_response": "{\"clusters\":[{\"cluster_id\":\"Y4\",\"condition\":\"in 1971\",\"quote\":\"One of the last countries to break away from the gold standard was the United States in 1971.\"},{\"cluster_id\":\"Y1\",\"condition\":\"in 1968\",\"quote\":\"The United States departed from the gold standard by eliminating the mandate that U.S. currency deposits be backed by the U.S. gold reserve at the rate of 25 cents per dollar.\"},{\"cluster_id\":\"Y6\",\"condition\":\"in 1873\",\"quote\":\"The bimetallic era was ended de facto when the Coinage Act of 1873 suspended the minting of the standard silver dollar.\"},{\"cluster_id\":\"Y11\",\"condition\":\"in 1971\",\"quote\":\"The Nixon Shock of August 15, 1971, suddenly ended the convertibility of dollars to gold.\"}],\"relations\":[{\"a\":\"Y4\",\"b\":\"Y1\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different years\"},{\"a\":\"Y4\",\"b\":\"Y6\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different years\"},{\"a\":\"Y4\",\"b\":\"Y11\",\"is_conflict\":false,\"relation\":\"Noise\",\"reason\":\"Same year\"},{\"a\":\"Y1\",\"b\":\"Y6\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different years\"},{\"a\":\"Y1\",\"b\":\"Y11\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different years\"},{\"a\":\"Y6\",\"b\":\"Y11\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different years\"}]}"
+    },
+    {
+      "id": "condambigqa:2k:train:62",
+      "query": "When did the first cassette tape come out?",
+      "claims": [
+        {
+          "id": "C1",
+          "title": "Cassette tape",
+          "text": "The Compact Cassette, also commonly called a cassette tape, audio cassette, or simply tape or cassette, is an analog magnetic tape recording format for audio recording and playback. Invented by Lou Ottens and his team at the Dutch company Philips and released in August 1963, Compact Cassettes come in two forms, either containing content as a prerecorded cassette (Musicassette), or as a fully recordable \"blank\" cassette. Both forms have two sides and are reversible by the user. Although other tape cassette formats have also existed—for example the Microcassette—the generic term cassette tape is normally used to refer to the Compact Cassette because of its ubiquity.",
+          "source_score": 13.060372352600098,
+          "retrieval_score": 0.767159104347229,
+          "answer": "August 1963",
+          "statement": "The Compact Cassettes were released in August 1963.",
+          "sentence_ids": [
+            "P1-S2"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "Invented by Lou Ottens and his team at the Dutch company Philips and released in August 1963, Compact Cassettes come in two forms, either containing content as a prerecorded cassette (Musicassette), or as a fully recordable \"blank\" cassette.",
+          "source_id": "F1"
+        },
+        {
+          "id": "C7",
+          "title": "Cassette tape",
+          "text": "Between 1985, when cassettes overtook vinyl, and 1992, when they were overtaken by CDs (introduced in 1983 as a format that offered greater storage capacity and more accurate sound), the cassette tape was the most popular format in the United States and the UK. Record labels experimented with innovative packaging designs. A designer during the era explained: \"There was so much money in the industry at the time, we could try anything with design.\" The introduction of the cassette single, called a \"cassingle\", was also part of this era and featured a music single in Compact Cassette form. Until 2005, cassettes remained the dominant medium for purchasing and listening to music in some developing countries, but compact disc (CD) technology had superseded the Compact Cassette in the vast majority of music markets throughout the world by this time.",
+          "source_score": 12.329959869384766,
+          "retrieval_score": 0.7270716428756714,
+          "answer": "1963",
+          "statement": "The cassette tape was the most popular format in the United States and the UK from 1985 to 1992.",
+          "sentence_ids": [
+            "P8-S1"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "Between 1985, when cassettes overtook vinyl, and 1992, when they were overtaken by CDs (introduced in 1983 as a format that offered greater storage capacity and more accurate sound), the cassette tape was the most popular format in the United States and the UK.",
+          "source_id": "F4"
+        },
+        {
+          "id": "C6",
+          "title": "Cassette tape",
+          "text": "In 1958, following four years of development, RCA Victor introduced the stereo, quarter-inch, reversible, reel-to-reel RCA tape cartridge.",
+          "source_score": 12.190510749816895,
+          "retrieval_score": 0.7282195091247559,
+          "answer": "1958",
+          "statement": "The RCA tape cartridge was introduced in 1958.",
+          "sentence_ids": [
+            "P7-S1"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "In 1958, following four years of development, RCA Victor introduced the stereo, quarter-inch, reversible, reel-to-reel RCA tape cartridge.",
+          "source_id": "F9"
+        },
+        {
+          "id": "C3",
+          "title": "Reel-to-reel audio tape recording",
+          "text": "The reel-to-reel format was used in the first magnetic recording systems, wire recording and then in the earliest tape recorders, including the pioneering German-British Blattnerphone (1928) machines of the late 1920s which used steel tape, and the German Magnetophon machines of the 1930s. Originally, this format had no name, since all forms of magnetic tape recorders used it. The name arose only with the need to distinguish it from the several kinds of tape cartridges or cassettes such as the endless loop cartridge developed for radio station commercials and spot announcements in 1954, the full-size cassette, developed by RCA in 1958 for home use, as well as the compact cassette developed by Philips in 1962, originally for dictation.",
+          "source_score": 12.089741706848145,
+          "retrieval_score": 0.7392963171005249,
+          "answer": "1962",
+          "statement": "The compact cassette was developed by Philips in 1962.",
+          "sentence_ids": [
+            "P4-S3"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "The name arose only with the need to distinguish it from the several kinds of tape cartridges or cassettes such as the endless loop cartridge developed for radio station commercials and spot announcements in 1954, the full-size cassette, developed by RCA in 1958 for home use, as well as the compact cassette developed by Philips in 1962, originally for dictation.",
+          "source_id": "F16"
+        }
+      ],
+      "selected": [
+        {
+          "cluster_id": "Y1",
+          "claim_index": 0,
+          "weight": 1.6026691224020753
+        },
+        {
+          "cluster_id": "Y5",
+          "claim_index": 1,
+          "weight": 1.592161022539929
+        },
+        {
+          "cluster_id": "Y4",
+          "claim_index": 2,
+          "weight": 1.2311011768395674
+        },
+        {
+          "cluster_id": "Y2",
+          "claim_index": 3,
+          "weight": 0.7457467241897244
+        }
+      ],
+      "raw_response": "{\"clusters\":[{\"cluster_id\":\"Y1\",\"condition\":\"released in August 1963\",\"quote\":\"The Compact Cassettes were released in August 1963.\"},{\"cluster_id\":\"Y5\",\"condition\":\"popular from 1985 to 1992\",\"quote\":\"the cassette tape was the most popular format in the United States and the UK from 1985 to 1992.\"},{\"cluster_id\":\"Y4\",\"condition\":\"introduced in 1958\",\"quote\":\"The RCA tape cartridge was introduced in 1958.\"},{\"cluster_id\":\"Y2\",\"condition\":\"developed in 1962\",\"quote\":\"the compact cassette developed by Philips in 1962.\"}],\"relations\":[{\"a\":\"Y1\",\"b\":\"Y5\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different time frames\"},{\"a\":\"Y1\",\"b\":\"Y4\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different time frames\"},{\"a\":\"Y1\",\"b\":\"Y2\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different time frames\"},{\"a\":\"Y5\",\"b\":\"Y4\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different time frames\"},{\"a\":\"Y5\",\"b\":\"Y2\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different time frames\"},{\"a\":\"Y4\",\"b\":\"Y2\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different time frames\"}]}"
+    },
+    {
+      "id": "condambigqa:2k:train:182",
+      "query": "Who is opening for shania twain in ottawa?",
+      "claims": [
+        {
+          "id": "C11",
+          "title": "Rock This Country Tour",
+          "text": "The Rock This Country Tour was the third concert tour by Canadian recording artist Shania Twain. The tour was Twain's first tour in eleven years and was billed as her farewell tour. The tour kicked off on June 5, 2015, in Seattle, and concluded in Kelowna on October 27, 2015. The trek preceded the release of Twain's fifth studio album. At the end of 2015, the tour placed 19th on Pollstar's \"2015 Year-End Top 100 Worldwide Tours\" list, grossing $69 million from 72 shows with a total attendance of 703,148.",
+          "source_score": 11.57979965209961,
+          "retrieval_score": 0.6634719371795654,
+          "answer": "No opening acts are mentioned for Shania Twain's Rock This Country Tour in Ottawa.",
+          "statement": "The Rock This Country Tour was the third concert tour by Canadian recording artist Shania Twain.",
+          "sentence_ids": [
+            "P11-S1"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "The Rock This Country Tour was the third concert tour by Canadian recording artist Shania Twain.",
+          "source_id": "F12"
+        },
+        {
+          "id": "C3",
+          "title": "Queen of Me Tour",
+          "text": "The Queen of Me Tour is the fifth and current headlining concert tour by Canadian recording artist Shania Twain, in support of her sixth studio album Queen of Me (2023). The tour began on April 28, 2023, in Spokane, Washington, and is scheduled to conclude in Vancouver, Canada on November 14, 2023. It marks the singer's first tour in nearly five years, following a highly successful Vegas residency run, Let's Go! which ran from 2019 through 2022.",
+          "source_score": 12.461723327636719,
+          "retrieval_score": 0.6880336403846741,
+          "answer": "No opening act mentioned",
+          "statement": "The Queen of Me Tour is the fifth and current headlining concert tour by Canadian recording artist Shania Twain, in support of her sixth studio album Queen of Me (2023).",
+          "sentence_ids": [
+            "P3-S1"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "The Queen of Me Tour is the fifth and current headlining concert tour by Canadian recording artist Shania Twain, in support of her sixth studio album Queen of Me (2023).",
+          "source_id": "F1"
+        },
+        {
+          "id": "C1",
+          "title": "Now Tour (Shania Twain)",
+          "text": "On April 11, 2018, Swiss singer Bastian Baker confirmed he would be the opening act for all of the tour's 77 dates. Baker previously opened for Twain on the final two dates of her 2015 Rock This Country Tour.",
+          "source_score": 12.199203491210938,
+          "retrieval_score": 0.7066144943237305,
+          "answer": "Bastian Baker",
+          "statement": "Bastian Baker confirmed he would be the opening act for all of the tour's 77 dates.",
+          "sentence_ids": [
+            "P1-S1"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "On April 11, 2018, Swiss singer Bastian Baker confirmed he would be the opening act for all of the tour's 77 dates.",
+          "source_id": "F2"
+        },
+        {
+          "id": "C2",
+          "title": "Wesley Clover Parks",
+          "text": "Shania Twain performed on June 27, 2015, as part of her Rock This Country Tour featuring The Doobie Brothers, Dan + Shay, and Wesley MacInnes.  It was her only outdoor performance in North America on the tour and first show in Ottawa in a decade.  24,000 people attended the concert.",
+          "source_score": 11.80601692199707,
+          "retrieval_score": 0.704454779624939,
+          "answer": "The Doobie Brothers, Dan + Shay, and Wesley MacInnes",
+          "statement": "Shania Twain performed on June 27, 2015, as part of her Rock This Country Tour featuring The Doobie Brothers, Dan + Shay, and Wesley MacInnes.",
+          "sentence_ids": [
+            "P2-S1"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "Shania Twain performed on June 27, 2015, as part of her Rock This Country Tour featuring The Doobie Brothers, Dan + Shay, and Wesley MacInnes.",
+          "source_id": "F5"
+        }
+      ],
+      "selected": [
+        {
+          "cluster_id": "Y5",
+          "claim_index": 0,
+          "weight": 2.9187082741185324
+        },
+        {
+          "cluster_id": "Y3",
+          "claim_index": 1,
+          "weight": 2.4986810849123717
+        },
+        {
+          "cluster_id": "Y1",
+          "claim_index": 2,
+          "weight": 0.7395480045011097
+        },
+        {
+          "cluster_id": "Y2",
+          "claim_index": 3,
+          "weight": 0.7391349699730392
+        }
+      ],
+      "raw_response": "{\"clusters\":[{\"cluster_id\":\"Y5\",\"condition\":\"in Ottawa\",\"quote\":\"The Rock This Country Tour was the third concert tour by Canadian recording artist Shania Twain.\"},{\"cluster_id\":\"Y3\",\"condition\":\"in 2023\",\"quote\":\"The Queen of Me Tour is the fifth and current headlining concert tour by Canadian recording artist Shania Twain.\"},{\"cluster_id\":\"Y1\",\"condition\":\"in 2018\",\"quote\":\"Bastian Baker confirmed he would be the opening act for all of the tour's 77 dates.\"},{\"cluster_id\":\"Y2\",\"condition\":\"in 2015\",\"quote\":\"Shania Twain performed on June 27, 2015, as part of her Rock This Country Tour featuring The Doobie Brothers, Dan + Shay, and Wesley MacInnes.\"},{\"a\":\"Y5\",\"b\":\"Y3\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different tour years\"},{\"a\":\"Y5\",\"b\":\"Y1\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different tour years\"},{\"a\":\"Y5\",\"b\":\"Y2\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different tour years\"},{\"a\":\"Y3\",\"b\":\"Y1\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different tour years\"},{\"a\":\"Y3\",\"b\":\"Y2\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different tour years\"},{\"a\":\"Y1\",\"b\":\"Y2\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"Different tour years\"}}"
+    },
+    {
+      "id": "condambigqa:2k:train:221",
+      "query": "When does qualifying for world cup 2022 start?",
+      "claims": [
+        {
+          "id": "C8",
+          "title": "2022 FIFA World Cup qualification (inter-confederation play-offs)",
+          "text": "For the 2022 FIFA World Cup qualification, there were two scheduled inter-confederation play-offs to determine the final two qualification spots to the 2022 FIFA World Cup. Matches were played on 13–14 June 2022 in Qatar.",
+          "source_score": 13.90658950805664,
+          "retrieval_score": 0.797478199005127,
+          "answer": "Qualifying for the 2022 FIFA World Cup started on 13 June 2022.",
+          "statement": "Matches were played on 13–14 June 2022 in Qatar.",
+          "sentence_ids": [
+            "P8-S2"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "Matches were played on 13–14 June 2022 in Qatar.",
+          "source_id": "F6"
+        },
+        {
+          "id": "C1",
+          "title": "2022–23 UEFA Europa Conference League",
+          "text": "As the 2022 FIFA World Cup took place in Qatar between 20 November and 18 December 2022, the group stage commenced in the first week of September 2022 and concluded in the first week of November 2022 to make way for the World Cup.",
+          "source_score": 13.624823570251465,
+          "retrieval_score": 0.8110018372535706,
+          "answer": "Qualifying for the 2022 FIFA World Cup started in the first week of September 2022.",
+          "statement": "As the 2022 FIFA World Cup took place in Qatar between 20 November and 18 December 2022, the group stage commenced in the first week of September 2022 and concluded in the first week of November 2022 to make way for the World Cup.",
+          "sentence_ids": [
+            "P1-S1"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "As the 2022 FIFA World Cup took place in Qatar between 20 November and 18 December 2022, the group stage commenced in the first week of September 2022 and concluded in the first week of November 2022 to make way for the World Cup.",
+          "source_id": "F16"
+        },
+        {
+          "id": "C3",
+          "title": "2022–23 Serbian SuperLiga",
+          "text": "It began on 8 July 2022. As the 2022 FIFA World Cup started on 21 November, the last round before stoppage was held on 12–13 November. The league resumed games on 3 February 2023.",
+          "source_score": 14.010621070861816,
+          "retrieval_score": 0.805608868598938,
+          "answer": "Qualifying for the 2022 FIFA World Cup started on 21 November 2022.",
+          "statement": "As the 2022 FIFA World Cup started on 21 November, the last round before stoppage was held on 12–13 November.",
+          "sentence_ids": [
+            "P3-S2"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "As the 2022 FIFA World Cup started on 21 November, the last round before stoppage was held on 12–13 November.",
+          "source_id": "F2"
+        },
+        {
+          "id": "C4",
+          "title": "2022 FIFA World Cup qualification – AFC first round",
+          "text": "The AFC first round of 2022 FIFA World Cup qualification, which also served as the first round of 2023 AFC Asian Cup qualification, was played from 6 to 11 June 2019.",
+          "source_score": 13.876340866088867,
+          "retrieval_score": 0.8053580522537231,
+          "answer": "Qualifying for the 2022 FIFA World Cup started on 6 June 2019.",
+          "statement": "The AFC first round of 2022 FIFA World Cup qualification, which also served as the first round of 2023 AFC Asian Cup qualification, was played from 6 to 11 June 2019.",
+          "sentence_ids": [
+            "P4-S1"
+          ],
+          "satisfies_all_constraints": true,
+          "constraint_violation": "",
+          "support_span": "The AFC first round of 2022 FIFA World Cup qualification, which also served as the first round of 2023 AFC Asian Cup qualification, was played from 6 to 11 June 2019.",
+          "source_id": "F8"
+        }
+      ],
+      "selected": [
+        {
+          "cluster_id": "Y7",
+          "claim_index": 0,
+          "weight": 1.616575589375686
+        },
+        {
+          "cluster_id": "Y1",
+          "claim_index": 1,
+          "weight": 1.2533599075377482
+        },
+        {
+          "cluster_id": "Y2",
+          "claim_index": 2,
+          "weight": 0.7580242424625023
+        },
+        {
+          "cluster_id": "Y3",
+          "claim_index": 3,
+          "weight": 0.7579785681446483
+        }
+      ],
+      "raw_response": "{\"clusters\":[{\"cluster_id\":\"Y7\",\"condition\":\"inter-confederation play-offs\",\"quote\":\"Matches were played on 13–14 June 2022 in Qatar.\"},{\"cluster_id\":\"Y1\",\"condition\":\"group stage\",\"quote\":\"the group stage commenced in the first week of September 2022\"},{\"cluster_id\":\"Y2\",\"condition\":\"last round before stoppage\",\"quote\":\"the last round before stoppage was held on 12–13 November.\"},{\"cluster_id\":\"Y3\",\"condition\":\"AFC first round\",\"quote\":\"The AFC first round of 2022 FIFA World Cup qualification, which also served as the first round of 2023 AFC Asian Cup qualification, was played from 6 to 11 June 2019.\"},{\"a\":\"Y7\",\"b\":\"Y1\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different stages\"},{\"a\":\"Y7\",\"b\":\"Y2\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different stages\"},{\"a\":\"Y7\",\"b\":\"Y3\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different stages\"},{\"a\":\"Y1\",\"b\":\"Y2\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different stages\"},{\"a\":\"Y1\",\"b\":\"Y3\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different stages\"},{\"a\":\"Y2\",\"b\":\"Y3\",\"is_conflict\":true,\"relation\":\"Conditional\",\"reason\":\"different stages\"}}"
+    }
+  ],
+  "evidence_case5": {
+    "id": "condambigqa:2k:train:5",
+    "claims": [
+      {
+        "id": "C1",
+        "title": "Last Man Standing (American TV series)",
+        "text": "The series originally ran on ABC from 2011 to 2017 for six seasons, and entered syndication in 2015. The network did not renew Last Man Standing for a seventh season in May 2017, amid controversy.  In 2018, Fox announced it had picked up the show for a seventh season, which premiered on September 28, 2018. In May 2020, Fox renewed the series for a ninth and final season, which premiered on January 3, 2021, and aired through May 20, 2021.",
+        "source_score": 14.12233829498291,
+        "retrieval_score": 0.8168096542358398,
+        "answer": "2011",
+        "statement": "The series originally ran on ABC from 2011 to 2017 for six seasons",
+        "sentence_ids": [
+          "P1-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "The series originally ran on ABC from 2011 to 2017 for six seasons, and entered syndication in 2015.",
+        "source_id": "F1"
+      },
+      {
+        "id": "C2",
+        "title": "Last Man Standing (American TV series)",
+        "text": "Last Man Standing premiered on ABC in the United States on October 11, 2011. Despite being ABC's second-highest rated sitcom for the 2016–17 season, the network declined to renew Last Man Standing for a seventh season amid controversy, causing fans to petition for its renewal.  The following year, Fox announced it had picked up the show for a seventh season, which premiered on September 28, 2018. In May 2020, Fox renewed the series for a ninth and final season, which premiered on January 3, 2021. The series concluded after 194 episodes on May 20, 2021.",
+        "source_score": 13.927450180053711,
+        "retrieval_score": 0.8045022487640381,
+        "answer": "2011",
+        "statement": "Last Man Standing premiered on ABC in the United States on October 11, 2011",
+        "sentence_ids": [
+          "P3-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "Last Man Standing premiered on ABC in the United States on October 11, 2011.",
+        "source_id": "F2"
+      },
+      {
+        "id": "C3",
+        "title": "Last Man Standing (American TV series)",
+        "text": "On May 13, 2011, ABC picked up the pilot for the 2011–2012 television season under the new title Last Man Standing. On May 17, 2011, ABC announced that the series would air on Tuesday nights at 8 Eastern/7 Central. It debuted on October 11, 2011, with the first two episodes airing in a one-hour premiere.",
+        "source_score": 13.702034950256348,
+        "retrieval_score": 0.7985231280326843,
+        "answer": "2011",
+        "statement": "ABC picked up the pilot for the 2011–2012 television season under the new title Last Man Standing",
+        "sentence_ids": [
+          "P6-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "On May 13, 2011, ABC picked up the pilot for the 2011–2012 television season under the new title Last Man Standing.",
+        "source_id": "F7"
+      },
+      {
+        "id": "C4",
+        "title": "Jack Burditt",
+        "text": "Burditt created the comedy Last Man Standing, which premiered in fall 2011 on ABC. The show was moved to Fox in its seventh season.",
+        "source_score": 13.439803123474121,
+        "retrieval_score": 0.7911714315414429,
+        "answer": "2011",
+        "statement": "Burditt created the comedy Last Man Standing, which premiered in fall 2011 on ABC",
+        "sentence_ids": [
+          "P8-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "Burditt created the comedy Last Man Standing, which premiered in fall 2011 on ABC.",
+        "source_id": "F12"
+      },
+      {
+        "id": "C5",
+        "title": "Last Man Standing (American TV series)",
+        "text": "Last Man Standing is an American sitcom created by Jack Burditt for ABC and Fox. It aired from October 11, 2011, to March 31, 2017, on ABC, and then again from September 28, 2018, to May 20, 2021, on Fox. The show starred Tim Allen as an executive at a sporting goods store chain headquartered in Denver, Colorado, who is a married father of three daughters and a grandfather to his eldest daughter's son. Last Man Standing was a joint production by 21 Laps-Adelstein Productions, NestEgg Productions, and 20th Television.",
+        "source_score": 13.082438468933105,
+        "retrieval_score": 0.7848386764526367,
+        "answer": "2011",
+        "statement": "Last Man Standing is an American sitcom... aired from October 11, 2011, to March 31, 2017, on ABC",
+        "sentence_ids": [
+          "P10-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "Last Man Standing is an American sitcom created by Jack Burditt for ABC and Fox.",
+        "source_id": "F18"
+      },
+      {
+        "id": "C6",
+        "title": "Last Man Standing (American TV series)",
+        "text": "On May 11, 2012, ABC renewed the series for a second season set to air in the 2012–2013 season in November.",
+        "source_score": 13.218649864196777,
+        "retrieval_score": 0.7845878601074219,
+        "answer": "May 11, 2012",
+        "statement": "ABC renewed the series for a second season set to air in the 2012–2013 season in November.",
+        "sentence_ids": [
+          "P11-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "On May 11, 2012, ABC renewed the series for a second season set to air in the 2012–2013 season in November.",
+        "source_id": "F14"
+      },
+      {
+        "id": "C7",
+        "title": "Last Man Standing (British TV series)",
+        "text": "}}Last Man Standing and latterly Last Woman Standing (known in the United States as Last One Standing and also known by the Discovery Channel title of Six Versus the World) is a BBC reality TV show that was first aired on 26 June 2007. Each series featured a group of athletic individuals travelling around the globe to take part in different tribal or traditional sports. Whoever physically outperforms the rest in the most challenges is declared the winner.",
+        "source_score": 13.514312744140625,
+        "retrieval_score": 0.7770972847938538,
+        "answer": "26 June 2007",
+        "statement": "Last Man Standing and latterly Last Woman Standing (known in the United States as Last One Standing and also known by the Discovery Channel title of Six Versus the World) is a BBC reality TV show that was first aired on 26 June 2007.",
+        "sentence_ids": [
+          "P13-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "}}Last Man Standing and latterly Last Woman Standing (known in the United States as Last One Standing and also known by the Discovery Channel title of Six Versus the World) is a BBC reality TV show that was first aired on 26 June 2007.",
+        "source_id": "F11"
+      },
+      {
+        "id": "C8",
+        "title": "2020–21 United States network television schedule",
+        "text": "Last Man Standing—It was announced on October 14, 2020, that season nine would be the final season. The series concluded on May 20, 2021.",
+        "source_score": 13.575946807861328,
+        "retrieval_score": 0.769646406173706,
+        "answer": "May 20, 2021",
+        "statement": "The series concluded on May 20, 2021.",
+        "sentence_ids": [
+          "P14-S2"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "The series concluded on May 20, 2021.",
+        "source_id": "F9"
+      },
+      {
+        "id": "C9",
+        "title": "2016–17 United States network television schedule",
+        "text": "Last Man Standing—Canceled on May 10, 2017, after six seasons. On May 11, 2018, it was announced that Fox would pick up the series for another season.",
+        "source_score": 13.218862533569336,
+        "retrieval_score": 0.763342022895813,
+        "answer": "May 10, 2017",
+        "statement": "Canceled on May 10, 2017, after six seasons.",
+        "sentence_ids": [
+          "P15-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "Last Man Standing—Canceled on May 10, 2017, after six seasons.",
+        "source_id": "F13"
+      },
+      {
+        "id": "C10",
+        "title": "Last Man Standing (American TV series)",
+        "text": "On May 10, 2017, ABC canceled Last Man Standing after six seasons, despite the series being the second-most-watched ABC sitcom during the 2016–17 season (based on Live+7 figures), with ratings remaining mostly steady during its sixth season. The cancellation caused the show's fans to question its motivation, and many took to social media to voice their displeasure and petition for another network to pick up the show. It also happened some months after lead actor Tim Allen (who is also a real-life Republican) said in an interview on Jimmy Kimmel Live!, that being a Republican in Hollywood is \"like 1930s Germany. You gotta be real careful around here, you know. You'll get beat up if you don't believe what everybody believes\". His comment was widely criticized, especially his comparing the treatment of Republicans in Hollywood with Nazi Germany.",
+        "source_score": 12.920275688171387,
+        "retrieval_score": 0.7603310346603394,
+        "answer": "May 10, 2017",
+        "statement": "ABC canceled Last Man Standing after six seasons.",
+        "sentence_ids": [
+          "P17-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "On May 10, 2017, ABC canceled Last Man Standing after six seasons, despite the series being the second-most-watched ABC sitcom during the 2016–17 season (based on Live+7 figures), with ratings remaining mostly steady during its sixth season.",
+        "source_id": "F19"
+      },
+      {
+        "id": "C11",
+        "title": "Last Man Standing (American TV series)",
+        "text": "On May 10, 2015, ABC announced the show had been renewed for a fifth season. Last Man Standing had become a solid performer for the Friday night lineup at ABC, which with the help of Shark Tank and 20/20 has become the top network among adults 18–49 for the night. Leading off Friday night for ABC, the sitcom averaged a 1.8 rating in adults 18–49 and 8.2 million viewers overall, according to Nielsen's Live+7 estimates.",
+        "source_score": 13.096333503723145,
+        "retrieval_score": 0.7500104904174805,
+        "answer": "May 10, 2015",
+        "statement": "ABC announced the show had been renewed for a fifth season.",
+        "sentence_ids": [
+          "P18-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "On May 10, 2015, ABC announced the show had been renewed for a fifth season.",
+        "source_id": "F16"
+      },
+      {
+        "id": "C12",
+        "title": "Last Man Standing (American TV series)",
+        "text": "On November 3, 2011, the series was picked up for a full season of twenty-two episodes. On January 12, 2012, the order was increased to twenty-four episodes.",
+        "source_score": 13.10103988647461,
+        "retrieval_score": 0.7428600192070007,
+        "answer": "November 3, 2011",
+        "statement": "The series was picked up for a full season of twenty-two episodes.",
+        "sentence_ids": [
+          "P19-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "On November 3, 2011, the series was picked up for a full season of twenty-two episodes.",
+        "source_id": "F15"
+      },
+      {
+        "id": "C13",
+        "title": "Last Man Standing (Australian TV series)",
+        "text": "The series premiered in Australia on 6 June 2005 - although it premiered in New Zealand some two months earlier. It struggled to find an audience from the beginning, with an average Australian viewership of 750,000 weekly viewers. These low ratings occurred despite the show having Desperate Housewives as a lead in, which at the time was attracting over 2 million viewers a week.",
+        "source_score": 12.792466163635254,
+        "retrieval_score": 0.7423181533813477,
+        "answer": "6 June 2005",
+        "statement": "The series premiered in Australia on 6 June 2005.",
+        "sentence_ids": [
+          "P20-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "The series premiered in Australia on 6 June 2005 - although it premiered in New Zealand some two months earlier.",
+        "source_id": "F20"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "root.0.0",
+        "indices": [
+          0,
+          1,
+          3,
+          4,
+          6,
+          12
+        ],
+        "conditions": [
+          "original run on ABC",
+          "original run on ABC"
+        ],
+        "claim_ids": [
+          "C1",
+          "C2",
+          "C4",
+          "C5",
+          "C7",
+          "C13"
+        ],
+        "claim_weights": {
+          "C1": 0.43304556062488314,
+          "C2": 0.43140845117605997,
+          "C4": 0.21481325532340204,
+          "C5": 0.4287768622972792,
+          "C7": 0.18819874389959695,
+          "C13": 0.746314971898934
+        },
+        "evidence_ids": [
+          "F1",
+          "F2",
+          "F12",
+          "F18",
+          "F11",
+          "F20"
+        ],
+        "weight": 2.4425578452201555,
+        "data_bits": 3.021737276997076,
+        "children": [],
+        "candidate_splits": [],
+        "stop_reason": "max_depth"
+      },
+      {
+        "id": "root.0.1",
+        "indices": [
+          2,
+          3,
+          5,
+          6,
+          10,
+          11
+        ],
+        "conditions": [
+          "original run on ABC",
+          "renewed for second season in 2012"
+        ],
+        "claim_ids": [
+          "C3",
+          "C4",
+          "C6",
+          "C7",
+          "C11",
+          "C12"
+        ],
+        "claim_weights": {
+          "C3": 0.4306103312415363,
+          "C4": 0.21481325532340204,
+          "C6": 0.7541760755561479,
+          "C7": 0.18819874389959695,
+          "C11": 0.3738788673894593,
+          "C12": 0.37320839010268175
+        },
+        "evidence_ids": [
+          "F7",
+          "F12",
+          "F14",
+          "F11",
+          "F16",
+          "F15"
+        ],
+        "weight": 2.334885663512824,
+        "data_bits": 5.085906111756774,
+        "children": [],
+        "candidate_splits": [],
+        "stop_reason": "max_depth"
+      },
+      {
+        "id": "root.1",
+        "indices": [
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "conditions": [
+          "canceled on May 10, 2017"
+        ],
+        "claim_ids": [
+          "C7",
+          "C8",
+          "C9",
+          "C10",
+          "C11",
+          "C12"
+        ],
+        "claim_weights": {
+          "C7": 0.3763974877991939,
+          "C8": 0.7514160727316108,
+          "C9": 0.6207610773829614,
+          "C10": 0.6201665241485783,
+          "C11": 0.3738788673894593,
+          "C12": 0.37320839010268175
+        },
+        "evidence_ids": [
+          "F11",
+          "F9",
+          "F13",
+          "F19",
+          "F16",
+          "F15"
+        ],
+        "weight": 3.115828419554485,
+        "data_bits": 6.624080805561724,
+        "children": [],
+        "candidate_splits": [],
+        "stop_reason": "no_conditional_proposal"
+      }
+    ],
+    "documents": [
+      {
+        "id": "F1",
+        "title": "Last Man Standing (American TV series)",
+        "text": "The series originally ran on ABC from 2011 to 2017 for six seasons, and entered syndication in 2015. The network did not renew Last Man Standing for a seventh season in May 2017, amid controversy.  In 2018, Fox announced it had picked up the show for a seventh season, which premiered on September 28, 2018. In May 2020, Fox renewed the series for a ninth and final season, which premiered on January 3, 2021, and aired through May 20, 2021.",
+        "source_score": 14.12233829498291,
+        "retrieval_score": 0.8168096542358398,
+        "answer": "2011",
+        "statement": "The series originally ran on ABC from 2011 to 2017 for six seasons",
+        "sentence_ids": [
+          "P1-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "The series originally ran on ABC from 2011 to 2017 for six seasons, and entered syndication in 2015.",
+        "source_id": "F1"
+      },
+      {
+        "id": "F2",
+        "title": "Last Man Standing (American TV series)",
+        "text": "Last Man Standing premiered on ABC in the United States on October 11, 2011. Despite being ABC's second-highest rated sitcom for the 2016–17 season, the network declined to renew Last Man Standing for a seventh season amid controversy, causing fans to petition for its renewal.  The following year, Fox announced it had picked up the show for a seventh season, which premiered on September 28, 2018. In May 2020, Fox renewed the series for a ninth and final season, which premiered on January 3, 2021. The series concluded after 194 episodes on May 20, 2021.",
+        "source_score": 13.927450180053711,
+        "retrieval_score": 0.8045022487640381,
+        "answer": "2011",
+        "statement": "Last Man Standing premiered on ABC in the United States on October 11, 2011",
+        "sentence_ids": [
+          "P3-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "Last Man Standing premiered on ABC in the United States on October 11, 2011.",
+        "source_id": "F2"
+      },
+      {
+        "id": "F7",
+        "title": "Last Man Standing (American TV series)",
+        "text": "On May 13, 2011, ABC picked up the pilot for the 2011–2012 television season under the new title Last Man Standing. On May 17, 2011, ABC announced that the series would air on Tuesday nights at 8 Eastern/7 Central. It debuted on October 11, 2011, with the first two episodes airing in a one-hour premiere.",
+        "source_score": 13.702034950256348,
+        "retrieval_score": 0.7985231280326843,
+        "answer": "2011",
+        "statement": "ABC picked up the pilot for the 2011–2012 television season under the new title Last Man Standing",
+        "sentence_ids": [
+          "P6-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "On May 13, 2011, ABC picked up the pilot for the 2011–2012 television season under the new title Last Man Standing.",
+        "source_id": "F7"
+      },
+      {
+        "id": "F12",
+        "title": "Jack Burditt",
+        "text": "Burditt created the comedy Last Man Standing, which premiered in fall 2011 on ABC. The show was moved to Fox in its seventh season.",
+        "source_score": 13.439803123474121,
+        "retrieval_score": 0.7911714315414429,
+        "answer": "2011",
+        "statement": "Burditt created the comedy Last Man Standing, which premiered in fall 2011 on ABC",
+        "sentence_ids": [
+          "P8-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "Burditt created the comedy Last Man Standing, which premiered in fall 2011 on ABC.",
+        "source_id": "F12"
+      },
+      {
+        "id": "F18",
+        "title": "Last Man Standing (American TV series)",
+        "text": "Last Man Standing is an American sitcom created by Jack Burditt for ABC and Fox. It aired from October 11, 2011, to March 31, 2017, on ABC, and then again from September 28, 2018, to May 20, 2021, on Fox. The show starred Tim Allen as an executive at a sporting goods store chain headquartered in Denver, Colorado, who is a married father of three daughters and a grandfather to his eldest daughter's son. Last Man Standing was a joint production by 21 Laps-Adelstein Productions, NestEgg Productions, and 20th Television.",
+        "source_score": 13.082438468933105,
+        "retrieval_score": 0.7848386764526367,
+        "answer": "2011",
+        "statement": "Last Man Standing is an American sitcom... aired from October 11, 2011, to March 31, 2017, on ABC",
+        "sentence_ids": [
+          "P10-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "Last Man Standing is an American sitcom created by Jack Burditt for ABC and Fox.",
+        "source_id": "F18"
+      },
+      {
+        "id": "F14",
+        "title": "Last Man Standing (American TV series)",
+        "text": "On May 11, 2012, ABC renewed the series for a second season set to air in the 2012–2013 season in November.",
+        "source_score": 13.218649864196777,
+        "retrieval_score": 0.7845878601074219,
+        "answer": "May 11, 2012",
+        "statement": "ABC renewed the series for a second season set to air in the 2012–2013 season in November.",
+        "sentence_ids": [
+          "P11-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "On May 11, 2012, ABC renewed the series for a second season set to air in the 2012–2013 season in November.",
+        "source_id": "F14"
+      },
+      {
+        "id": "F11",
+        "title": "Last Man Standing (British TV series)",
+        "text": "}}Last Man Standing and latterly Last Woman Standing (known in the United States as Last One Standing and also known by the Discovery Channel title of Six Versus the World) is a BBC reality TV show that was first aired on 26 June 2007. Each series featured a group of athletic individuals travelling around the globe to take part in different tribal or traditional sports. Whoever physically outperforms the rest in the most challenges is declared the winner.",
+        "source_score": 13.514312744140625,
+        "retrieval_score": 0.7770972847938538,
+        "answer": "26 June 2007",
+        "statement": "Last Man Standing and latterly Last Woman Standing (known in the United States as Last One Standing and also known by the Discovery Channel title of Six Versus the World) is a BBC reality TV show that was first aired on 26 June 2007.",
+        "sentence_ids": [
+          "P13-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "}}Last Man Standing and latterly Last Woman Standing (known in the United States as Last One Standing and also known by the Discovery Channel title of Six Versus the World) is a BBC reality TV show that was first aired on 26 June 2007.",
+        "source_id": "F11"
+      },
+      {
+        "id": "F9",
+        "title": "2020–21 United States network television schedule",
+        "text": "Last Man Standing—It was announced on October 14, 2020, that season nine would be the final season. The series concluded on May 20, 2021.",
+        "source_score": 13.575946807861328,
+        "retrieval_score": 0.769646406173706,
+        "answer": "May 20, 2021",
+        "statement": "The series concluded on May 20, 2021.",
+        "sentence_ids": [
+          "P14-S2"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "The series concluded on May 20, 2021.",
+        "source_id": "F9"
+      },
+      {
+        "id": "F13",
+        "title": "2016–17 United States network television schedule",
+        "text": "Last Man Standing—Canceled on May 10, 2017, after six seasons. On May 11, 2018, it was announced that Fox would pick up the series for another season.",
+        "source_score": 13.218862533569336,
+        "retrieval_score": 0.763342022895813,
+        "answer": "May 10, 2017",
+        "statement": "Canceled on May 10, 2017, after six seasons.",
+        "sentence_ids": [
+          "P15-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "Last Man Standing—Canceled on May 10, 2017, after six seasons.",
+        "source_id": "F13"
+      },
+      {
+        "id": "F19",
+        "title": "Last Man Standing (American TV series)",
+        "text": "On May 10, 2017, ABC canceled Last Man Standing after six seasons, despite the series being the second-most-watched ABC sitcom during the 2016–17 season (based on Live+7 figures), with ratings remaining mostly steady during its sixth season. The cancellation caused the show's fans to question its motivation, and many took to social media to voice their displeasure and petition for another network to pick up the show. It also happened some months after lead actor Tim Allen (who is also a real-life Republican) said in an interview on Jimmy Kimmel Live!, that being a Republican in Hollywood is \"like 1930s Germany. You gotta be real careful around here, you know. You'll get beat up if you don't believe what everybody believes\". His comment was widely criticized, especially his comparing the treatment of Republicans in Hollywood with Nazi Germany.",
+        "source_score": 12.920275688171387,
+        "retrieval_score": 0.7603310346603394,
+        "answer": "May 10, 2017",
+        "statement": "ABC canceled Last Man Standing after six seasons.",
+        "sentence_ids": [
+          "P17-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "On May 10, 2017, ABC canceled Last Man Standing after six seasons, despite the series being the second-most-watched ABC sitcom during the 2016–17 season (based on Live+7 figures), with ratings remaining mostly steady during its sixth season.",
+        "source_id": "F19"
+      },
+      {
+        "id": "F16",
+        "title": "Last Man Standing (American TV series)",
+        "text": "On May 10, 2015, ABC announced the show had been renewed for a fifth season. Last Man Standing had become a solid performer for the Friday night lineup at ABC, which with the help of Shark Tank and 20/20 has become the top network among adults 18–49 for the night. Leading off Friday night for ABC, the sitcom averaged a 1.8 rating in adults 18–49 and 8.2 million viewers overall, according to Nielsen's Live+7 estimates.",
+        "source_score": 13.096333503723145,
+        "retrieval_score": 0.7500104904174805,
+        "answer": "May 10, 2015",
+        "statement": "ABC announced the show had been renewed for a fifth season.",
+        "sentence_ids": [
+          "P18-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "On May 10, 2015, ABC announced the show had been renewed for a fifth season.",
+        "source_id": "F16"
+      },
+      {
+        "id": "F15",
+        "title": "Last Man Standing (American TV series)",
+        "text": "On November 3, 2011, the series was picked up for a full season of twenty-two episodes. On January 12, 2012, the order was increased to twenty-four episodes.",
+        "source_score": 13.10103988647461,
+        "retrieval_score": 0.7428600192070007,
+        "answer": "November 3, 2011",
+        "statement": "The series was picked up for a full season of twenty-two episodes.",
+        "sentence_ids": [
+          "P19-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "On November 3, 2011, the series was picked up for a full season of twenty-two episodes.",
+        "source_id": "F15"
+      },
+      {
+        "id": "F20",
+        "title": "Last Man Standing (Australian TV series)",
+        "text": "The series premiered in Australia on 6 June 2005 - although it premiered in New Zealand some two months earlier. It struggled to find an audience from the beginning, with an average Australian viewership of 750,000 weekly viewers. These low ratings occurred despite the show having Desperate Housewives as a lead in, which at the time was attracting over 2 million viewers a week.",
+        "source_score": 12.792466163635254,
+        "retrieval_score": 0.7423181533813477,
+        "answer": "6 June 2005",
+        "statement": "The series premiered in Australia on 6 June 2005.",
+        "sentence_ids": [
+          "P20-S1"
+        ],
+        "satisfies_all_constraints": true,
+        "constraint_violation": "",
+        "support_span": "The series premiered in Australia on 6 June 2005 - although it premiered in New Zealand some two months earlier.",
+        "source_id": "F20"
+      }
+    ]
+  }
+}

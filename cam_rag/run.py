@@ -196,12 +196,16 @@ def main():
     if cam_settings is not None:
         from cam_rag.method import PROMPT_VERSIONS
         from cam_rag.method.claims import VALIDATION_POLICY
+        from cam_rag.method.abduction import NORMALIZATION_POLICY
         from cam_rag.method.generation import CITATION_POLICY
+        from cam_rag.method.splitting import SPLIT_POLICY
         config["cam_settings"] = asdict(cam_settings)
         config["cam_method_version"] = "v2"
         config["cam_cluster_pair_policy"] = "joint-top-clusters-by-total-weight-v1"
         config["cam_claim_validation_policy"] = VALIDATION_POLICY
         config["cam_abduction_error_policy"] = "per-proposal-stage-output-error-rejection-v1"
+        config["cam_abduction_normalization_policy"] = NORMALIZATION_POLICY
+        config["cam_split_policy"] = SPLIT_POLICY
         config["cam_response_parser"] = PARSER_VERSION
         config["cam_prompt_versions"] = dict(PROMPT_VERSIONS)
         config["cam_prompt_version"] = PROMPT_VERSIONS["generation"]

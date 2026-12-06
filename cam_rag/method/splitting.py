@@ -3,15 +3,40 @@
 import math
 import re
 from dataclasses import dataclass
+from itertools import combinations
 
 import numpy as np
+
+SPLIT_POLICY = "k-way-anchor-clusters-confident-exclusive-v1"
+MIN_ASSIGNMENT_SIMILARITY = 0.5
 
 
 @dataclass
 class SplitProposal:
-    pair: tuple
+    anchors: tuple
     conditions: tuple
     vectors: np.ndarray
+
+
+def conditional_proposals(attributions, active, encode_conditions):
+    """Merge pairwise-compatible Conditional clusters into maximal 2–4-way proposals."""
+    active = set(active)
+    conditions, edges = {}, set()
+    for item in attributions:
+        if (not item["is_conflict"] or item["relation"] != "Conditional"
+                or not set(item["pair"]).issubset(active)):
+            continue
+        a, b = item["pair"]
+        conditions[a], conditions[b] = item["condition_a"], item["condition_b"]
+        edges.add(frozenset((a, b)))
+    groups = [group for size in range(2, min(4, len(conditions)) + 1)
+              for group in combinations(conditions, size)
+              if all(frozenset(pair) in edges for pair in combinations(group, 2))]
+    # Do not compete against subsets that could win MDL merely by dropping other anchors.
+    maximal = [group for group in groups
+               if not any(set(group) < set(other) for other in groups)]
+    return [SplitProposal(group, tuple(conditions[i] for i in group),
+                          encode_conditions([conditions[i] for i in group])) for group in maximal]
 
 
 def shannon_data_bits(indices, weights, labels):
@@ -23,28 +48,29 @@ def shannon_data_bits(indices, weights, labels):
     return math.fsum(mass * math.log2(total / mass) for mass in masses.values() if mass > 0)
 
 
-def split_weights(weights, left, right):
-    lw, rw = np.zeros_like(weights), np.zeros_like(weights)
-    shared = set(left) & set(right)
-    for indices, target in ((left, lw), (right, rw)):
-        for i in indices:
-            target[i] = weights[i] / (2 if i in shared else 1)
-    return lw, rw
+def split_weights(weights, groups):
+    """Assignments are exclusive; abstained claims contribute to no child."""
+    result = []
+    for indices in groups:
+        target = np.zeros_like(weights)
+        target[indices] = weights[indices]
+        result.append(target)
+    return result
 
 
-def mdl_gain(parent, left, right, conditions, weights, labels, penalty):
-    left_weights, right_weights = split_weights(weights, left, right)
+def mdl_gain(parent, groups, conditions, weights, labels, penalty):
+    child_weights = split_weights(weights, groups)
     parent_bits = shannon_data_bits(parent, weights, labels)
-    left_bits = shannon_data_bits(left, left_weights, labels)
-    right_bits = shannon_data_bits(right, right_weights, labels)
+    child_bits = [shannon_data_bits(indices, local, labels)
+                  for indices, local in zip(groups, child_weights)]
     # A deterministic Unicode word/punctuation tokenizer defines |tokens(c)|.
     length = sum(len(re.findall(r"\w+|[^\w\s]", c)) for c in conditions)
-    model_bits = math.log2(1 + length) + 1
-    reduction = parent_bits - left_bits - right_bits
+    model_bits = math.log2(1 + length) + len(groups) - 1
+    reduction = parent_bits - math.fsum(child_bits)
     return {"gain": reduction - penalty * model_bits, "data_gain_bits": reduction,
-            "parent_data_bits": parent_bits, "left_data_bits": left_bits, "right_data_bits": right_bits,
+            "parent_data_bits": parent_bits, "child_data_bits": child_bits,
             "model_bits": model_bits, "penalty_bits": penalty * model_bits,
-            "left_weight": float(left_weights.sum()), "right_weight": float(right_weights.sum()),
+            "child_weights": [float(local.sum()) for local in child_weights],
             "condition_tokens": length}
 
 
@@ -68,18 +94,31 @@ def build_tree(active, proposals, vectors, weights, labels, config, claims):
             return node
         choices = []
         for proposal in proposals:
-            if not set(proposal.pair).issubset(indices):
+            if not set(proposal.anchors).issubset(indices):
                 continue
+            if not 2 <= len(proposal.anchors) <= 4 or len(proposal.conditions) != len(proposal.anchors):
+                raise ValueError("A split needs 2–4 anchors and one condition per anchor")
+            anchor_sides = {labels[i]: side for side, i in enumerate(proposal.anchors)}
+            if len(anchor_sides) != len(proposal.anchors):
+                raise ValueError("Split anchors must belong to distinct answer clusters")
             scores = vectors[indices] @ proposal.vectors.T
-            membership = scores >= scores.max(axis=1, keepdims=True) - config.soft_assignment_margin
-            membership[indices.index(proposal.pair[0])] = [True, False]
-            membership[indices.index(proposal.pair[1])] = [False, True]
-            left = [i for i, sides in zip(indices, membership) if sides[0]]
-            right = [i for i, sides in zip(indices, membership) if sides[1]]
-            values = mdl_gain(indices, left, right, proposal.conditions, local_weights, labels, config.mdl_lambda)
-            record = {**values, "pair": list(proposal.pair), "conditions": list(proposal.conditions),
-                      "left_indices": left, "right_indices": right,
-                      "shared_indices": sorted(set(left) & set(right))}
+            groups = [[] for _ in proposal.anchors]
+            dropped = []
+            for i, similarities in zip(indices, scores):
+                if labels[i] in anchor_sides:
+                    groups[anchor_sides[labels[i]]].append(i)
+                    continue
+                ranked = np.argsort(-similarities, kind="stable")
+                best, second = similarities[ranked[0]], similarities[ranked[1]]
+                if (best >= MIN_ASSIGNMENT_SIMILARITY
+                        and best - second >= config.soft_assignment_margin):
+                    groups[ranked[0]].append(i)
+                else:
+                    dropped.append(i)
+            values = mdl_gain(indices, groups, proposal.conditions, local_weights, labels, config.mdl_lambda)
+            record = {**values, "anchors": list(proposal.anchors), "arity": len(groups),
+                      "conditions": list(proposal.conditions), "child_indices": groups,
+                      "dropped_indices": dropped, "dropped_weight": float(local_weights[dropped].sum())}
             node["candidate_splits"].append(record)
             choices.append((record, proposal))
         if not choices:
@@ -90,9 +129,9 @@ def build_tree(active, proposals, vectors, weights, labels, config, claims):
             node["stop_reason"] = "no_positive_mdl_gain"
             return node
         node["accepted_split"] = record
-        child_weights = split_weights(local_weights, record["left_indices"], record["right_indices"])
-        for side, key in enumerate(("left_indices", "right_indices")):
-            node["children"].append(grow(record[key], (*path, proposal.conditions[side]), depth + 1,
+        child_weights = split_weights(local_weights, record["child_indices"])
+        for side, group in enumerate(record["child_indices"]):
+            node["children"].append(grow(group, (*path, proposal.conditions[side]), depth + 1,
                                          f"{name}.{side}", child_weights[side]))
         return node
     return grow(list(active), (), 0, "root", weights)

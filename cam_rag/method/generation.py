@@ -62,12 +62,10 @@ def select_evidence(nodes, claims, documents, top_k):
     source_scores = {doc["id"]: doc.get("source_score", doc["retrieval_score"]) for doc in documents}
     rankings = []
     for node in nodes:
-        scores = {}
-        for i in node["indices"]:
-            claim = claims[i]
-            pid = claim["source_id"]
-            scores[pid] = max(scores.get(pid, 0.0), node["claim_weights"][claim["id"]])
-        rankings.append(sorted(scores, key=lambda pid: (-scores[pid], -source_scores[pid])))
+        ids = {claims[i]["source_id"] for i in node["indices"]}
+        # Stable ties retain the original retrieval order; Claim multiplicity has no effect.
+        rankings.append(sorted((doc["id"] for doc in documents if doc["id"] in ids),
+                               key=lambda pid: -source_scores[pid]))
 
     candidates = [iter(ranking) for ranking in rankings]
     selected_ids = set()
@@ -98,22 +96,9 @@ def select_evidence(nodes, claims, documents, top_k):
     return [doc for doc in documents if doc["id"] in selected_ids], branches
 
 
-def select_unsplit_evidence(claims, weights, documents, top_k):
-    """Prioritize legal claim passages, then fill from the original retrieval order."""
-    by_id = {doc["id"]: doc for doc in documents}
-    scores = {}
-    for claim, weight in zip(claims, weights):
-        pid = claim["source_id"]
-        scores[pid] = max(scores.get(pid, 0.0), float(weight))
-    source_scores = {doc["id"]: doc.get("source_score", doc["retrieval_score"]) for doc in documents}
-    ranked = sorted(scores, key=lambda pid: (-scores[pid], -source_scores[pid]))
-    selected = list(dict.fromkeys([*ranked, *[doc["id"] for doc in documents]]))[:top_k]
-    return [by_id[pid] for pid in selected]
-
-
 def tree_prompt(example, documents, branches, unresolved_noise=None):
-    if example["dataset"] == "conditionalqa" and strict_degeneration(branches):
-        return build_prompt(example, documents, "flat")
+    if strict_degeneration(branches):
+        return build_prompt(example, documents, "condition_first")
     split = not strict_degeneration(branches)
     if split:
         pool = [{**doc, "title": f"[P{i+1}] {doc['title']}"} for i, doc in enumerate(documents)]
