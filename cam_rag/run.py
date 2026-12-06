@@ -194,15 +194,20 @@ def main():
     if selected_ids is not None:
         config["selected_ids"] = sorted(selected_ids)
     if cam_settings is not None:
+        from cam_rag.method import PROMPT_VERSIONS
+        from cam_rag.method.claims import VALIDATION_POLICY
+        from cam_rag.method.generation import CITATION_POLICY
         config["cam_settings"] = asdict(cam_settings)
         config["cam_method_version"] = "v2"
         config["cam_cluster_pair_policy"] = "joint-top-clusters-by-total-weight-v1"
-        config["cam_claim_validation_policy"] = "whitespace-normalized-per-claim-rejection-v1"
+        config["cam_claim_validation_policy"] = VALIDATION_POLICY
         config["cam_abduction_error_policy"] = "per-proposal-stage-output-error-rejection-v1"
         config["cam_response_parser"] = PARSER_VERSION
-        from cam_rag.method.generation import PROMPT_VERSION
-        config["cam_prompt_version"] = PROMPT_VERSION
-        config["cam_abduction_prompt_version"] = "single-call-top4-joint-explicit-json-booleans-v2"
+        config["cam_prompt_versions"] = dict(PROMPT_VERSIONS)
+        config["cam_prompt_version"] = PROMPT_VERSIONS["generation"]
+        config["cam_claim_prompt_version"] = PROMPT_VERSIONS["claim_extraction"]
+        config["cam_citation_policy"] = CITATION_POLICY
+        config["cam_abduction_prompt_version"] = PROMPT_VERSIONS["abduction"]
         config["cam_replay_policy"] = "V2-only-identical-stage-prompt-budget-wire-and-validation-schemas"
     config.update({"embedding_revision": retriever.revision, "temperature": 0,
                    "client_retry_policy": TRUNCATION_RETRY_POLICY,

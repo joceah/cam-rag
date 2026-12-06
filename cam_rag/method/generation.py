@@ -5,11 +5,13 @@ import json
 import numpy as np
 
 from cam_rag.baselines.prompts import answer_contract, fragments
+from cam_rag.method import PROMPT_VERSIONS
 from cam_rag.method.splitting import leaves
 from cam_rag.prompts import build_prompt
 
 NATIVE_TASK_DATASETS = ("conditionalqa", "faitheval")
-PROMPT_VERSION = "soft-routing-leaf-only-flat-degeneration-v6"
+PROMPT_VERSION = PROMPT_VERSIONS["generation"]
+CITATION_POLICY = "explicit-evidence-pool-passage-aliases-v1"
 
 
 def generation_prompt(example, documents):
@@ -53,26 +55,89 @@ def route(tree, example, encode_conditions):
     return [chosen], {**routing, "mode": "explicit_context", "selected": chosen["id"]}
 
 
+def select_evidence(nodes, claims, documents, top_k):
+    """Reserve each leaf's best passage, then fill one global deduplicated budget."""
+    nodes = sorted(nodes, key=lambda node: -node["weight"])[:top_k]
+    # Preserve the supplied retrieval score; native pools without one use BGE's score.
+    source_scores = {doc["id"]: doc.get("source_score", doc["retrieval_score"]) for doc in documents}
+    rankings = []
+    for node in nodes:
+        scores = {}
+        for i in node["indices"]:
+            claim = claims[i]
+            pid = claim["source_id"]
+            scores[pid] = max(scores.get(pid, 0.0), node["claim_weights"][claim["id"]])
+        rankings.append(sorted(scores, key=lambda pid: (-scores[pid], -source_scores[pid])))
+
+    candidates = [iter(ranking) for ranking in rankings]
+    selected_ids = set()
+    # An anchor already selected by another leaf still covers this leaf; do not advance it yet.
+    for remaining in candidates:
+        pid = next(remaining, None)
+        if pid is not None:
+            selected_ids.add(pid)
+    while len(selected_ids) < top_k:
+        previous_count = len(selected_ids)
+        for remaining in candidates:
+            pid = next((pid for pid in remaining if pid not in selected_ids), None)
+            if pid is not None:
+                selected_ids.add(pid)
+                if len(selected_ids) == top_k:
+                    break
+        if len(selected_ids) == previous_count:
+            break
+
+    branches = []
+    for node, ranking in zip(nodes, rankings):
+        branches.append({"node_id": node["id"], "conditions": node["conditions"], "weight": node["weight"],
+                         "evidence_ids": [pid for pid in ranking if pid in selected_ids],
+                         "claims": [{"claim_id": claims[i]["id"], "source_id": claims[i]["source_id"],
+                                     "sentence_ids": claims[i]["sentence_ids"],
+                                     "support_span": claims[i]["support_span"]} for i in node["indices"]
+                                    if claims[i]["source_id"] in selected_ids]})
+    return [doc for doc in documents if doc["id"] in selected_ids], branches
+
+
+def select_unsplit_evidence(claims, weights, documents, top_k):
+    """Prioritize legal claim passages, then fill from the original retrieval order."""
+    by_id = {doc["id"]: doc for doc in documents}
+    scores = {}
+    for claim, weight in zip(claims, weights):
+        pid = claim["source_id"]
+        scores[pid] = max(scores.get(pid, 0.0), float(weight))
+    source_scores = {doc["id"]: doc.get("source_score", doc["retrieval_score"]) for doc in documents}
+    ranked = sorted(scores, key=lambda pid: (-scores[pid], -source_scores[pid]))
+    selected = list(dict.fromkeys([*ranked, *[doc["id"] for doc in documents]]))[:top_k]
+    return [by_id[pid] for pid in selected]
+
+
 def tree_prompt(example, documents, branches, unresolved_noise=None):
     if example["dataset"] == "conditionalqa" and strict_degeneration(branches):
         return build_prompt(example, documents, "flat")
-    prompt = generation_prompt(example, documents)
+    split = not strict_degeneration(branches)
+    if split:
+        pool = [{**doc, "title": f"[P{i+1}] {doc['title']}"} for i, doc in enumerate(documents)]
+        prompt = ("Evidence pool (each original passage is listed once; [Pi] corresponds to Fragment i):\n"
+                  + generation_prompt(example, pool))
+    else:
+        prompt = generation_prompt(example, documents)
     explicit = binding_context(example)
     scoped_scenario = example["dataset"] == "conditionalqa" and bool(explicit)
-    if not strict_degeneration(branches):
+    if split:
         if explicit:
             prompt += "\nBinding question context: " + explicit + "\n"
-        labels = {doc["id"]: f"Fragment {i+1}" for i, doc in enumerate(documents)}
+        labels = {doc["id"]: f"[P{i+1}]" for i, doc in enumerate(documents)}
         paths = [{"branch": branch["node_id"], "conditions": branch["conditions"],
-                  "fragments": [labels[key] for key in branch["evidence_ids"]],
-                  "support_spans": [{"fragment": labels[c["source_id"]], "quote": c["quote"]}
-                                    for c in branch["claims"]]} for branch in branches]
-        prompt += ("\n\nCondition tree (paths and assigned fragments):\n"
+                  "passages": [labels[key] for key in branch["evidence_ids"]]} for branch in branches]
+        prompt += ("\n\nBranch index (conditions and evidence-pool references):\n"
                    + json.dumps(paths, ensure_ascii=False, indent=2)
-                   + "\nUse this tree to organize the supplied evidence, not as additional factual evidence. ")
+                   + "\nUse this branch index to organize the supplied evidence, not as additional factual evidence. ")
         prompt += ("Generate the final response for the supplied scenario using the output format above. "
                    if scoped_scenario else "Generate all answers together using the output format above. ")
-        prompt += ("Bind each answer to its path and supporting spans; ignore other scopes in shared passages. "
+        prompt += ("Bind each answer to its branch and listed passages; ignore other scopes in shared passages. "
+                   "Every answer must retain ALL explicit question constraints, including nationality, "
+                   "role, event and first/last; branch conditions cannot relax them. "
+                   "Cite [Pi] evidence using the corresponding Fragment i label in the JSON output. "
                    "Merge paths that describe the same interpretation or jointly answer the question. "
                    "Do not force one answer per path or copy unsupported conditions.\n")
         if not scoped_scenario:

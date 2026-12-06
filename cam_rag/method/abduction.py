@@ -1,13 +1,11 @@
 """Cluster-representative abduction with ordinary JSON and post-hoc grounding."""
 
-import calendar
 import json
+import re
 from collections import Counter
 from itertools import combinations
 
 from jsonschema import ValidationError, validate
-import re
-from datetime import date
 
 from cam_rag.method.config import StageOutputError
 
@@ -17,11 +15,10 @@ COMPACT_JSON_INSTRUCTION = (
 
 ABDUCTION_SCHEMA = {"type": "object", "properties": {
     "is_conflict": {"type": "boolean"},
-    "relation": {"type": "string", "enum": ["Conditional", "Temporal", "Noise"]},
+    "relation": {"type": "string", "enum": ["Conditional", "Noise"]},
     **{k: {"type": "string", "maxLength": limit} for k, limit in (
-        ("condition_a", 256), ("condition_b", 256), ("quote_a", 320), ("quote_b", 320),
-        ("date_a", 10), ("date_b", 10), ("reason", 256))}},
-    "required": ["is_conflict", "relation", "condition_a", "condition_b", "quote_a", "quote_b", "date_a", "date_b", "reason"],
+        ("condition_a", 256), ("condition_b", 256), ("quote_a", 320), ("quote_b", 320), ("reason", 256))}},
+    "required": ["is_conflict", "relation", "condition_a", "condition_b", "quote_a", "quote_b", "reason"],
     "additionalProperties": False}
 
 
@@ -32,9 +29,8 @@ JOINT_ABDUCTION_SCHEMA = {
 JOINT_CLUSTER_SCHEMA = {"type": "object", "properties": {
     "cluster_id": {"type": "string"},
     "condition": ABDUCTION_SCHEMA["properties"]["condition_a"],
-    "quote": ABDUCTION_SCHEMA["properties"]["quote_a"],
-    "date": ABDUCTION_SCHEMA["properties"]["date_a"]},
-    "required": ["cluster_id", "condition", "quote", "date"], "additionalProperties": False}
+    "quote": ABDUCTION_SCHEMA["properties"]["quote_a"]},
+    "required": ["cluster_id", "condition", "quote"], "additionalProperties": False}
 
 JOINT_RELATION_SCHEMA = {"type": "object", "properties": {
     "a": {"type": "string"}, "b": {"type": "string"},
@@ -52,13 +48,29 @@ def joint_abduction_prompt(query, selected, claims):
                                        "title": claim["title"], "text": claim["text"]}
         representatives.append({"cluster_id": item["cluster_id"], "weight": item["weight"],
                                 "passage_id": claim["source_id"], "answer": claim["answer"],
-                                "statement": claim["statement"], "support_span": claim["quote"]})
+                                "statement": claim["statement"], "support_span": claim["support_span"]})
     payload = {"representatives": representatives, "sources": list(sources.values())}
     ids = [v["cluster_id"] for v in selected]
     pairs = list(combinations(ids, 2))
     relation_example = {"a": ids[0], "b": ids[1], "is_conflict": True,
                         "relation": "Conditional", "reason": "Short source-based explanation"}
-    return (f"Question: {query}\nCandidate clusters and original sources:\n"
+    return (f"Question: {query}\n"
+            "HARD RULE 1 — CONSTRAINT VETO, BEFORE ANY CONDITION SEARCH: verify that BOTH "
+            "representatives and their original evidence strictly satisfy ALL explicit constraints in Q: "
+            "entity/work, nationality, identity/role, place, competition/event, season/version and time, "
+            "including first/last. If EITHER fails, immediately choose relation=Noise and "
+            "is_conflict=false; splitting is forbidden, regardless of MDL benefit or different years/sources. "
+            "A legal condition may only fill a dimension Q leaves unspecified, while preserving every "
+            "existing constraint. Facts being simultaneously true does not make both valid answers to Q.\n"
+            "Generic few-shot (illustrative facts, not evidence for the current question): "
+            "Q: Who was the last British woman to win Tournament X? "
+            "Ada is a British woman and its latest singles winner; Beth is a British woman and its "
+            "latest doubles winner. Legal: Conditional, conditions 'in singles' / 'in doubles', "
+            "because Q leaves the discipline unspecified and both retain British, woman, Tournament X and last. "
+            "Cara is Australian and won Tournament X in a later year, or Dana is British but won Tournament Y. "
+            "Ada versus Cara/Dana is illegal: Noise, is_conflict=false. Conditions 'in different years' "
+            "or 'according to different sources' cannot repair nationality or event violations.\n\n"
+            "Candidate clusters and original sources:\n"
             + json.dumps(payload, ensure_ascii=False)
             + "\nRequired cluster IDs: " + json.dumps(ids)
             + "\nRequired unordered pairs: " + json.dumps(pairs)
@@ -71,7 +83,7 @@ def joint_abduction_prompt(query, selected, claims):
             + "\n\nCompare ALL supplied answer clusters jointly, using only these sources. "
               "Return one compact JSON object, with exactly two arrays: clusters and relations. "
               "clusters: exactly one object for EACH supplied cluster_id, with string fields "
-              "cluster_id, condition, quote, date. Give one consistent, concrete distinguishing condition "
+              "cluster_id, condition, quote. Give one consistent, concrete distinguishing condition "
               "per cluster, not a vague dimension such as 'different versions'. Examples: "
               "'in the 1998 animated series' versus 'in the 2015 live-action film'. "
               "Conditions must directly qualify the original question's target entity or relation; "
@@ -80,16 +92,17 @@ def joint_abduction_prompt(query, selected, claims):
               "source names, document IDs, 'according to document A/B', or invented facts as conditions. "
               "Keep each condition under 12 words; use empty condition if no grounded distinction exists. "
               "quote must be a SHORT VERBATIM original-source substring supporting the answer and scope, "
-              "preferably at most 20 words. Do not paraphrase it. date is empty unless explicitly "
-              "supported as YYYY, YYYY-MM or YYYY-MM-DD within quote. "
+              "preferably at most 20 words. Do not paraphrase it. "
               "relations: exactly one object for EVERY unordered pair of supplied cluster IDs, "
               "with fields a, b (the two IDs), is_conflict (boolean), relation and reason (strings). "
-              "Do not repeat pairs. Choose relation from Conditional, Temporal, Noise. "
-              "Conditional means concrete text-supported contexts allow both answers to coexist; "
-              "their cluster conditions must be nonempty and distinct. Temporal means the SAME "
-              "prerequisite at two explicitly different, ordered dates, not merely different works "
-              "or versions. Noise means incompatible facts under the same entity, role, time and "
-              "prerequisite, with no grounded condition or date explaining the difference. "
+              "Do not repeat pairs. Choose relation from Conditional or Noise. "
+              "Only after HARD RULE 1 passes, Conditional means concrete text-supported contexts "
+              "allow both answers to answer Q under its original constraints; "
+              "their cluster conditions must be nonempty and distinct. Different source-supported "
+              "times and versions are ordinary conditions; do not discard evidence just because it is older. "
+              "Respect any time or version explicitly fixed by the question. Noise means incompatible "
+              "facts under the same entity, role, time, version and prerequisite, with no grounded "
+              "condition explaining the difference. "
               "If candidates agree, or an extracted answer concerns a different target or role, "
               "use is_conflict=false and relation=Noise; this must not remove evidence. "
               "For every is_conflict=true relation, both clusters require grounded quotes, including Noise. "
@@ -135,7 +148,7 @@ def validate_joint_abduction(data, selected, claims):
                 raise StageOutputError("Relation references missing or invalid cluster metadata")
             proposal = {"is_conflict": item["is_conflict"], "relation": item["relation"], "reason": item["reason"]}
             for side, key in (("a", a), ("b", b)):
-                for field in ("condition", "quote", "date"):
+                for field in ("condition", "quote"):
                     proposal[f"{field}_{side}"] = cluster_data[key][field]
             attribution = validate_attribution(proposal, (indices[a], indices[b]), claims)
             accepted.append({**attribution, "cluster_pair": [a, b]})
@@ -149,22 +162,10 @@ def validate_joint_abduction(data, selected, claims):
     return accepted, rejected
 
 
-def date_interval(value):
-    if not re.fullmatch(r"\d{4}(?:-\d{2})?(?:-\d{2})?", value):
-        raise StageOutputError("Temporal dates must use YYYY, YYYY-MM, or YYYY-MM-DD")
-    parts = [int(v) for v in value.split("-")]
-    try:
-        if len(parts) == 1:
-            return date(parts[0], 1, 1), date(parts[0], 12, 31)
-        if len(parts) == 2:
-            return date(*parts, 1), date(*parts, calendar.monthrange(*parts)[1])
-        return date(*parts), date(*parts)
-    except ValueError as error:
-        raise StageOutputError(f"Invalid temporal date: {value}") from error
-
-
 def validate_attribution(data, pair, documents):
     """Check relation invariants and literal quotations; semantic entailment is not certified."""
+    if data["relation"] not in ABDUCTION_SCHEMA["properties"]["relation"]["enum"]:
+        raise StageOutputError("Attribution relation must be Conditional or Noise")
     result = {**data, "pair": list(pair)}
     if not data["is_conflict"] and data["relation"] != "Noise":
         raise StageOutputError("A rejected answer divergence must use relation=Noise and is_conflict=false")
@@ -191,53 +192,13 @@ def validate_attribution(data, pair, documents):
             if value in {"medium", "year", "location", "series", "season", "role", "network", "production"} or re.fullmatch(
                     r"different (?:series|works|versions|productions|media|seasons|networks|entities|years)", value):
                 raise StageOutputError("Conditional attribution named a dimension instead of a concrete value")
-    else:
-        intervals = []
-        for side in ("a", "b"):
-            value = data[f"date_{side}"]
-            if not re.search(r"(?<!\d)" + re.escape(value) + r"(?!\d)", data[f"quote_{side}"]):
-                raise StageOutputError("Temporal date is not supported by its source quote")
-            intervals.append(date_interval(value))
-        if intervals[0][1] < intervals[1][0]:
-            result.update(older=pair[0], newer=pair[1])
-        elif intervals[1][1] < intervals[0][0]:
-            result.update(older=pair[1], newer=pair[0])
-        else:
-            raise StageOutputError("Temporal date intervals overlap; supersession is unverified")
     return result
 
 
-def arbitrate(attributions, weights, clusters, margin, claims, query_date=None):
-    """Noise compares cluster mass; Temporal removes only explicitly dated claims.
-
-    A representative's date is not assumed to hold for every member of its answer
-    cluster. Only the representative and members quoting the same date inherit
-    its Temporal action. Noise actions cover the whole equivalent-answer cluster.
-    """
-    active, excluded = set(range(len(claims))), []
+def arbitrate(attributions, weights, clusters, margin):
+    """Remove lower-mass Noise clusters; retain Conditional evidence for splitting."""
+    active, excluded = set(range(len(weights))), []
     groups = {i: members for members in clusters for i in members}
-    as_of = date_interval(query_date) if query_date else None
-    for item in attributions:
-        if not item["is_conflict"] or item["relation"] != "Temporal":
-            continue
-        older, newer = item["older"], item["newer"]
-        dates = dict(zip(item["pair"], (item["date_a"], item["date_b"])))
-        removals = [(older, newer, "superseded")]
-        if as_of:
-            old_interval, new_interval = date_interval(dates[older]), date_interval(dates[newer])
-            if as_of[1] < old_interval[0]:
-                removals = [(older, newer, "future_of_query"), (newer, older, "future_of_query")]
-            elif as_of[1] < new_interval[0]:
-                removals = [(newer, older, "future_of_query")]
-            elif as_of[0] < new_interval[1]:
-                removals = []
-        item["temporal_action"] = "retain_date_ambiguous" if not removals else [r[2] for r in removals]
-        for removed, kept, reason in removals:
-            for i in groups[removed]:
-                same_date = re.search(r"(?<!\d)" + re.escape(dates[removed]) + r"(?!\d)", claims[i]["quote"])
-                if i in active and (i == removed or same_date):
-                    active.remove(i)
-                    excluded.append({"index": i, "reason": reason, "by": kept})
     for item in attributions:
         i, j = item["pair"]
         if not item["is_conflict"] or item["relation"] != "Noise" or i not in active or j not in active:

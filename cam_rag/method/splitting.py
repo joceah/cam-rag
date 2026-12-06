@@ -49,10 +49,16 @@ def mdl_gain(parent, left, right, conditions, weights, labels, penalty):
 
 
 def build_tree(active, proposals, vectors, weights, labels, config, claims):
+    # Gate C: only sentence-grounded claims that passed Q's constraints may be assigned.
+    active = [i for i in active if claims[i].get("satisfies_all_constraints") is True
+              and claims[i].get("sentence_ids") and claims[i].get("support_span")]
+
     def grow(indices, path, depth, name, local_weights):
         bits = shannon_data_bits(indices, local_weights, labels)
         node = {"id": name, "indices": list(indices), "conditions": list(path),
                 "claim_ids": [claims[i]["id"] for i in indices],
+                "claim_weights": {claims[i]["id"]: float(local_weights[i]) for i in indices},
+                # Derive membership solely from claims; never retrieve passages by path words.
                 "evidence_ids": list(dict.fromkeys(claims[i]["source_id"] for i in indices)),
                 "weight": float(local_weights[indices].sum()), "data_bits": bits,
                 "children": [], "candidate_splits": []}

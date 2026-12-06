@@ -55,7 +55,7 @@ def build_prompt(example, documents, method):
     return prompt
 
 
-def parse_prediction(text, documents, finish_reason=None):
+def parse_prediction(text, documents, finish_reason=None, citation_aliases=None):
     if finish_reason == "length":
         return {"answers": [], "final_answer": "", "parse_error": "Model response truncated at max_tokens (finish_reason=length)"}
     clean = text.strip()
@@ -84,6 +84,7 @@ def parse_prediction(text, documents, finish_reason=None):
     def ids(citations):
         result = []
         for citation in citations:
+            citation = (citation_aliases or {}).get(citation, citation)
             match = re.fullmatch(r"Fragment\s+(\d+)", citation)
             if match and 1 <= int(match[1]) <= len(documents):
                 result.append(documents[int(match[1]) - 1]["id"])

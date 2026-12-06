@@ -8,12 +8,15 @@ from itertools import combinations
 from jsonschema import ValidationError, validate
 
 from cam_rag.client import TRUNCATION_RETRY_POLICY
+from cam_rag.method import PROMPT_VERSIONS
 from cam_rag.method.abduction import (JOINT_ABDUCTION_SCHEMA, joint_abduction_prompt,
                                       arbitrate, validate_joint_abduction)
-from cam_rag.method.claims import claim_prompt, claim_schema, materialize_claims
+from cam_rag.method.claims import (VALIDATION_POLICY, claim_batch_schema, claim_prompt, claim_schema,
+                                   index_sentences, materialize_claims)
 from cam_rag.method.config import StageOutputError
 from cam_rag.method.conflicts import cluster_claims, smoothed_weights
-from cam_rag.method.generation import NATIVE_TASK_DATASETS, route, strict_degeneration, tree_prompt
+from cam_rag.method.generation import (CITATION_POLICY, NATIVE_TASK_DATASETS, route, select_evidence,
+                                       select_unsplit_evidence, strict_degeneration, tree_prompt)
 from cam_rag.method.splitting import SplitProposal, build_tree, leaves
 from cam_rag.structured import first_json_object, parse_structured
 
@@ -39,8 +42,10 @@ class CamPipeline:
             documents, _ = self.retriever.candidate_pool(example["query"], example["evidence"], self.pool_size)
             retrieval_ms = 1000 * (time.perf_counter() - retrieval_start)
         trace = {"method_version": "v2", "client_retry_policy": TRUNCATION_RETRY_POLICY,
+                 "prompt_versions": dict(PROMPT_VERSIONS), "claim_validation_policy": VALIDATION_POLICY,
+                 "citation_policy": CITATION_POLICY,
                  "candidate_ids": [d["id"] for d in documents],
-                 "calls": [], "branches": [], "rejected_claims": []}
+                 "calls": [], "branches": [], "rejected_claims": [], "constraint_filtered_count": 0}
         selected = []
 
         def request_key(stage, prompt, budget, schema, validation_schema):
@@ -72,13 +77,16 @@ class CamPipeline:
 
         try:
             claims = []
+            sentence_tables = index_sentences(documents)
             for start in range(0, len(documents), self.config.claim_batch_size):
                 batch = documents[start:start + self.config.claim_batch_size]
-                data, _ = request(f"answer_extraction:{start}", claim_prompt(example["query"], batch),
-                                  self.config.claim_max_tokens, claim_schema(batch, self.config.claim_max_answers))
-                accepted, rejected = materialize_claims(data, batch, len(claims))
+                data, _ = request(f"answer_extraction:{start}", claim_prompt(example["query"], batch, sentence_tables),
+                                  self.config.claim_max_tokens, claim_schema(batch, self.config.claim_max_answers),
+                                  claim_batch_schema(batch, self.config.claim_max_answers))
+                accepted, rejected = materialize_claims(data, batch, len(claims), sentence_tables)
                 claims.extend(accepted)
                 trace["rejected_claims"].extend(rejected)
+                trace["constraint_filtered_count"] += sum(r["gate"] == "A" for r in rejected)
             trace["claims"] = claims
             answer_vectors = self.encode_texts([c["answer"] for c in claims]) if len(claims) > 1 else None
             clusters, labels = cluster_claims(claims, answer_vectors, self.config.cluster_sim_threshold)
@@ -113,8 +121,7 @@ class CamPipeline:
                     accepted, rejected = validate_joint_abduction(data, selected_clusters, claims)
                     attributions.extend(accepted)
                     trace["rejected_attributions"].extend(rejected)
-            active, excluded = arbitrate(attributions, weights, clusters, self.config.noise_weight_margin,
-                                         claims, example.get("query_context", {}).get("date"))
+            active, excluded = arbitrate(attributions, weights, clusters, self.config.noise_weight_margin)
             trace["excluded"] = [{**r, "claim_id": claims[r["index"]]["id"],
                                    "evidence_id": claims[r["index"]]["source_id"],
                                    "by_evidence_id": claims[r["by"]]["source_id"]} for r in excluded]
@@ -127,7 +134,7 @@ class CamPipeline:
                     conditions = (item["condition_a"], item["condition_b"])
                     proposals.append(SplitProposal(tuple(item["pair"]), conditions, self.encode_texts(conditions)))
             # Condition membership uses the grounded support span, not the entire passage or a model paraphrase.
-            claim_vectors = self.encode_texts([c["quote"] for c in claims]) if proposals else None
+            claim_vectors = self.encode_texts([c["support_span"] for c in claims]) if proposals else None
             tree = build_tree(active, proposals, claim_vectors, weights, labels, self.config, claims)
             trace["tree"] = tree
             nodes, trace["routing"] = route(tree, example, self.encode_texts)
@@ -136,24 +143,12 @@ class CamPipeline:
             trace.update(generation_mode="single_call", tree_leaf_count=len(tree_leaves),
                          strict_degeneration=degenerate, arbitration_applied_to_generation=not degenerate)
             if degenerate:
-                # V2's strict no-split protocol restores the original dense Top-K even after arbitration.
-                selected = documents[:self.top_k]
+                # No-split keeps legal extracted evidence first, including low retrieval ranks.
+                selected = select_unsplit_evidence(claims, weights, documents, self.top_k)
                 trace["branches"] = [{"node_id": "root", "conditions": [],
                                       "evidence_ids": [d["id"] for d in selected]}]
             else:
-                selected_ids = set()
-                for node in nodes:
-                    source_ids = set(node["evidence_ids"])
-                    docs = [d for d in documents if d["id"] in source_ids][:self.top_k]
-                    chosen_ids = {d["id"] for d in docs}
-                    selected_ids.update(chosen_ids)
-                    trace["branches"].append({"node_id": node["id"], "conditions": node["conditions"],
-                                              "evidence_ids": [d["id"] for d in docs],
-                                              "claims": [{"claim_id": claims[i]["id"],
-                                                          "source_id": claims[i]["source_id"],
-                                                          "quote": claims[i]["quote"]} for i in node["indices"]
-                                                         if claims[i]["source_id"] in chosen_ids]})
-                selected = [d for d in documents if d["id"] in selected_ids]
+                selected, trace["branches"] = select_evidence(nodes, claims, documents, self.top_k)
             cluster_answers = {c["id"]: c["answer"] for c in trace["answer_clusters"]}
             generation_conflicts = [{"cluster_pair": pair, "answers": [cluster_answers[c] for c in pair]}
                                     for pair in trace["unresolved_noise"]]
@@ -167,8 +162,10 @@ class CamPipeline:
             # Reasoning remains in the saved raw response/trace and is not part of scored answers.
             # Recovery must accept the same native fields as the prompt, including a lone FaithEval answer.
             parser_method = "flat" if example["dataset"] in NATIVE_TASK_DATASETS else "cam_rag"
+            trace["citation_aliases"] = {} if degenerate else {
+                label: f"Fragment {i+1}" for i in range(len(selected)) for label in (f"P{i+1}", f"[P{i+1}]")}
             prediction, _ = parse_structured(response["text"], selected, example["dataset"],
-                                             parser_method, response["finish_reason"])
+                                             parser_method, response["finish_reason"], trace["citation_aliases"])
             if prediction["parse_error"]:
                 raise StageOutputError("Tree generation: " + prediction["parse_error"])
             trace["status"] = "complete"

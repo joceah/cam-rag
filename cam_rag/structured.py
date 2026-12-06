@@ -60,23 +60,23 @@ def first_json_object(text):
     return next((value for _, _, value in json_blocks(text) if isinstance(value, dict)), None)
 
 
-def parse_structured(text, documents, dataset, method, finish_reason=None):
+def parse_structured(text, documents, dataset, method, finish_reason=None, citation_aliases=None):
     """Use the first complete object, retaining native bare-list/numeric adapters."""
     if finish_reason == "length":
-        return parse_prediction(text, documents, finish_reason), "original"
+        return parse_prediction(text, documents, finish_reason, citation_aliases), "original"
     data = first_json_object(text)
     strategy = "first_complete_object"
     if data is None:
         try:
             value, _ = json.JSONDecoder().raw_decode(text.lstrip())
         except json.JSONDecodeError:
-            return parse_prediction(text, documents), "unresolved"
+            return parse_prediction(text, documents, citation_aliases=citation_aliases), "unresolved"
         if (dataset not in ("conditionalqa", "condambigqa") or not isinstance(value, list)
                 or any(not isinstance(v, dict) or "conditions" in v or "answers" in v for v in value)):
-            return parse_prediction(text, documents), "unresolved"
+            return parse_prediction(text, documents, citation_aliases=citation_aliases), "unresolved"
         data = {"conditions" if method in ("condition_first", "cam_rag") else "answers": value}
         strategy = "whole_value_normalization"
     answer = data.get("answer")
     if isinstance(answer, (int, float)) and not isinstance(answer, bool):
         data["answer"] = str(answer)
-    return parse_prediction(json.dumps(data, ensure_ascii=False), documents), strategy
+    return parse_prediction(json.dumps(data, ensure_ascii=False), documents, citation_aliases=citation_aliases), strategy
