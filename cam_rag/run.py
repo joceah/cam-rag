@@ -230,7 +230,7 @@ def main():
     if args.resume:
         previous = json.loads((args.output_dir / "run.json").read_text(encoding="utf-8"))
         # Device and concurrency change execution speed, not the model or prompt budget.
-        differences = [k for k, v in config.items() if k not in ("resume", "device", "workers", "connection_retries", "timeout", "connect_timeout")
+        differences = [k for k, v in config.items() if k not in ("resume", "device", "workers", "connection_retries", "timeout", "connect_timeout", "base_url", "api_key_env")
                        and (previous.get(k, False) if k == "disable_thinking" else previous.get(k)) != v]
         if differences:
             parser.error(f"Resume parameters differ: {', '.join(differences)}")
@@ -244,7 +244,11 @@ def main():
                 if client is not None:
                     scored.append(compact(row))
         segments = previous.get("execution_segments", [{"from_row": 0, "device": previous["device"], "workers": previous["workers"]}])
+        for segment in segments:
+            segment.setdefault("base_url", previous.get("base_url"))
+            segment.setdefault("api_key_env", previous.get("api_key_env"))
     segments.append({"from_row": len(completed), "device": args.device, "workers": args.workers,
+                     "base_url": args.base_url, "api_key_env": args.api_key_env,
                      "connection_retries": args.connection_retries, "timeout": args.timeout,
                      "connect_timeout": args.connect_timeout, "transport": "requests-thread-local-keepalive",
                      "torch_threads": __import__("torch").get_num_threads(),
