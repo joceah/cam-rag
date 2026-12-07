@@ -7,9 +7,9 @@ from itertools import combinations
 
 import numpy as np
 
-from cam_rag.method.claims import scope_key, valid_claim
+from cam_rag.method.claims import valid_claim
 
-SPLIT_POLICY = "condition-grounded-anchors-parent-coded-residual-v2"
+SPLIT_POLICY = "sentence-semantic-claim-assignment-parent-coded-residual-v3"
 MIN_ASSIGNMENT_SIMILARITY = 0.5
 
 
@@ -21,7 +21,7 @@ class SplitProposal:
     supports: tuple = ()
 
 
-def conditional_proposals(attributions, active, encode_conditions):
+def conditional_proposals(attributions, active, encode_conditions, claims):
     """Merge pairwise-compatible Conditional clusters into maximal 2–4-way proposals."""
     active = set(active)
     conditions, supports, edges, inconsistent = {}, {}, set(), set()
@@ -31,7 +31,10 @@ def conditional_proposals(attributions, active, encode_conditions):
             continue
         a, b = item["pair"]
         for side, index in (("a", a), ("b", b)):
-            support = item[f"scope_{side}"]
+            claim = claims[index]
+            support = {"condition": item[f"condition_{side}"], "sentence_ids": claim["sentence_ids"],
+                       "support_span": claim["support_span"], "source_id": claim["source_id"],
+                       "claim_id": claim["id"]}
             if index in supports and (supports[index] != support or conditions[index] != item[f"condition_{side}"]):
                 inconsistent.add(index)
             conditions[index], supports[index] = item[f"condition_{side}"], support
@@ -39,14 +42,13 @@ def conditional_proposals(attributions, active, encode_conditions):
     groups = [group for size in range(2, min(4, len(conditions)) + 1)
               for group in combinations(conditions, size)
               if not set(group) & inconsistent
-              and len({scope_key(supports[i])[0] for i in group}) == 1
-              and len({scope_key(supports[i])[1] for i in group}) == size
+              and len({conditions[i].strip().casefold() for i in group}) == size
               and all(frozenset(pair) in edges for pair in combinations(group, 2))]
     # Preserve the existing maximal-clique proposal policy; every candidate now pays for residuals.
     maximal = [group for group in groups
                if not any(set(group) < set(other) for other in groups)]
     return [SplitProposal(group, tuple(conditions[i] for i in group),
-                          encode_conditions([f"{supports[i]['dimension']}: {supports[i]['value']}" for i in group]),
+                          encode_conditions([conditions[i] for i in group]),
                           tuple(supports[i] for i in group)) for group in maximal]
 
 
@@ -131,10 +133,9 @@ def build_tree(active, proposals, vectors, weights, labels, config, claims):
                     or any(s["claim_id"] != claims[i]["id"] or s["source_id"] != claims[i]["source_id"]
                            for i, s in zip(proposal.anchors, proposal.supports))):
                 continue  # No Gate B certificate: no fixed anchor assignment.
-            dimension = scope_key(proposal.supports[0])[0]
-            if (any(scope_key(s)[0] != dimension for s in proposal.supports)
-                    or len({scope_key(s)[1] for s in proposal.supports}) != len(proposal.anchors)
-                    or dimension in {scope_key(s)[0] for s in path_scopes}):
+            if (len({c.strip().casefold() for c in proposal.conditions}) != len(proposal.anchors)
+                    or any(c.strip().casefold() in {p.strip().casefold() for p in path}
+                           for c in proposal.conditions)):
                 continue
             anchor_sides = {i: side for side, i in enumerate(proposal.anchors)}
             scores = vectors[indices] @ proposal.vectors.T
@@ -146,22 +147,21 @@ def build_tree(active, proposals, vectors, weights, labels, config, claims):
                     groups[side].append(i)
                     assignments[i] = proposal.supports[side]
                     continue
-                # Semantic similarity is only a filter. A grounded canonical scope match is also required.
-                matches = [(side, scope) for side, condition in enumerate(proposal.supports)
-                           for scope in claims[i]["local_scope"] if scope_key(scope) == scope_key(condition)]
-                if len({side for side, _ in matches}) != 1:
-                    continue
+                # Each Claim is matched from its original supporting sentences, never its answer label.
                 ranked = np.argsort(-similarities, kind="stable")
                 best, second = similarities[ranked[0]], similarities[ranked[1]]
                 if (best >= MIN_ASSIGNMENT_SIMILARITY
-                        and best - second >= config.soft_assignment_margin and ranked[0] == matches[0][0]):
-                    side, scope = matches[0]
+                        and best - second >= config.soft_assignment_margin):
+                    side = int(ranked[0])
                     groups[side].append(i)
-                    assignments[i] = {**scope, "source_id": claims[i]["source_id"], "claim_id": claims[i]["id"]}
+                    assignments[i] = {"condition": proposal.conditions[side],
+                                      "sentence_ids": claims[i]["sentence_ids"],
+                                      "support_span": claims[i]["support_span"],
+                                      "source_id": claims[i]["source_id"], "claim_id": claims[i]["id"]}
             values = mdl_gain(indices, groups, proposal.conditions, local_weights, labels, config.mdl_lambda)
             record = {**values, "anchors": list(proposal.anchors), "arity": len(groups),
                       "conditions": list(proposal.conditions), "child_indices": groups,
-                      "condition_scopes": [{"dimension": s["dimension"], "value": s["value"]}
+                      "condition_scopes": [{"condition": s["condition"]}
                                            for s in proposal.supports]}
             node["candidate_splits"].append(record)
             choices.append((record, proposal, assignments))

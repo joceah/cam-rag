@@ -13,7 +13,7 @@ from cam_rag.method.config import CamConfig
 from cam_rag.method.generation import select_evidence
 from cam_rag.method.splitting import (build_tree, conditional_proposals,
                                       leaves, mdl_gain)
-from cam_fixtures import certify_node, checked_proposal, grounded_document, scope_support
+from cam_fixtures import certify_node, checked_proposal, grounded_document
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,8 +58,7 @@ class KWayTreeTests(unittest.TestCase):
             [.5, .375, 0., 0.]])  # Exact min similarity and exact margin.
         residual = np.sqrt(np.maximum(0, 1 - (similarities ** 2).sum(axis=1)))
         vectors = np.column_stack((similarities, residual))
-        claims = [{**c, "local_scope": [scope_support(c, "scope", scope)]} for c, scope in zip(
-            self.claims, ("film", "stage", "tour", "television", "television", "film", "film", "film"))]
+        claims = self.claims
         proposal = checked_proposal((0, 1, 2, 3), ("film", "stage", "tour", "television"), np.eye(5)[:4], claims)
         weights, labels = np.ones(8), np.array([0, 1, 2, 3, 0, 4, 5, 6])
         tree = build_tree(list(range(8)), [proposal], vectors, weights, labels,
@@ -73,24 +72,22 @@ class KWayTreeTests(unittest.TestCase):
 
     def test_conditional_cliques_are_multiway_and_never_merge_noise_edges(self):
         attrs = [{"pair": [a, b], "condition_a": f"scope {a}", "condition_b": f"scope {b}",
-                  "scope_a": scope_support(self.claims[a], "scope", f"scope {a}"),
-                  "scope_b": scope_support(self.claims[b], "scope", f"scope {b}"),
                   "is_conflict": True, "relation": "Conditional"} for a, b in combinations(range(4), 2)]
         encode = lambda texts: np.eye(len(texts))
-        proposals = conditional_proposals(attrs, range(4), encode)
+        proposals = conditional_proposals(attrs, range(4), encode, self.claims)
         self.assertEqual([p.anchors for p in proposals], [(0, 1, 2, 3)])
         attrs[2]["relation"] = "Noise"  # Edge 0–3.
-        proposals = conditional_proposals(attrs, range(4), encode)
+        proposals = conditional_proposals(attrs, range(4), encode, self.claims)
         self.assertEqual({frozenset(p.anchors) for p in proposals}, {frozenset((0, 1, 2)), frozenset((1, 2, 3))})
-        pair = conditional_proposals(attrs[:1], range(4), encode)
+        pair = conditional_proposals(attrs[:1], range(4), encode, self.claims)
         self.assertEqual(pair[0].anchors, (0, 1))
 
     def test_max_depth_remains_recursive_and_default_config_is_one(self):
         self.assertEqual(CamConfig.load(ROOT / "configs/cam_rag.json").max_depth, 1)
         vectors = np.array([[1., 0.], [1., 0.], [.8, .6], [.8, -.6]])
-        claims = [{**c, "local_scope": [scope_support(c, "scope", "first scope")]} for c in self.claims[:4]]
+        claims = self.claims[:4]
         proposals = [checked_proposal((0, 1), ("first scope", "second scope"), np.array([[1., 0.], [-1., 0.]]), claims),
-                     checked_proposal((2, 3), ("third scope", "fourth scope"), np.array([[.8, .6], [0., -1.]]), claims, "version")]
+                     checked_proposal((2, 3), ("third scope", "fourth scope"), np.array([[.8, .6], [0., -1.]]), claims)]
         for depth, count in ((0, 1), (1, 2), (2, 3)):
             tree = build_tree(list(range(4)), proposals, vectors, np.array([3., 3., 1., 1.]), np.arange(4),
                               CamConfig(max_depth=depth, mdl_lambda=0), claims)
@@ -109,7 +106,7 @@ class KWayTreeTests(unittest.TestCase):
         case = fixture["evidence_case5"]
         by_id = {d["id"]: d for d in case["documents"]}
         case["claims"] = [{**grounded_document(by_id[c["source_id"]], int(c["sentence_ids"][0].split("-")[0][1:])),
-                           **c, "validation_status": "valid"} for c in case["claims"]]
+                           **c} for c in case["claims"]]
         for node in case["nodes"]:
             anchor = max(node["indices"], key=lambda i: by_id[case["claims"][i]["source_id"]]["source_score"])
             certify_node(node, case["claims"], anchor)

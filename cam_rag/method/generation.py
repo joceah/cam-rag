@@ -6,7 +6,7 @@ import numpy as np
 
 from cam_rag.baselines.prompts import answer_contract, fragments
 from cam_rag.method import PROMPT_VERSIONS
-from cam_rag.method.claims import grounded_span, scope_key, split_sentences, valid_claim
+from cam_rag.method.claims import grounded_span, split_sentences, valid_claim
 from cam_rag.method.splitting import leaves
 from cam_rag.prompts import build_prompt
 
@@ -67,7 +67,7 @@ def select_evidence(nodes, claims, documents, top_k, residual_nodes=(), selectio
     def complete_path(node, index):
         support = node["path_support"].get(claims[index]["id"], [])
         return (valid_claim(claims[index]) and len(support) == len(node["conditions"])
-                and [scope_key(s) for s in support] == [scope_key(s) for s in node["condition_scopes"]])
+                and [s["condition"] for s in support] == node["conditions"])
 
     for node in nodes:
         anchor = node["anchor_index"]
@@ -104,7 +104,7 @@ def select_evidence(nodes, claims, documents, top_k, residual_nodes=(), selectio
         for scope in support:
             if scope["claim_id"] != claim["id"] or scope["source_id"] != claim["source_id"]:
                 raise ValueError("Path support must belong to its verified Claim")
-            condition_support.append({"dimension": scope["dimension"], "value": scope["value"],
+            condition_support.append({"condition": scope["condition"],
                                       **reference(claim, scope["sentence_ids"])})
         return {"claim_id": claim["id"], "candidate_answer": claim["answer"],
                 **reference(claim, claim["sentence_ids"]), "condition_support": condition_support}
@@ -149,7 +149,7 @@ def tree_prompt(example, documents, branches, unresolved_noise=None, residual_cl
                         "support_span": ref["support_span"]}
             return {"claim_id": claim["claim_id"], "candidate_answer": claim["candidate_answer"],
                     **citation(claim), "condition_support": [
-                        {"dimension": s["dimension"], "value": s["value"], **citation(s)}
+                        {"condition": s["condition"], **citation(s)}
                         for s in claim["condition_support"]]}
 
         paths = [{"branch": branch["node_id"], "conditions": branch["conditions"],

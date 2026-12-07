@@ -1,6 +1,5 @@
 """V2.2 arithmetic and evidence transport on native passages, without model inference."""
 
-import copy
 import json
 import math
 import unittest
@@ -9,12 +8,12 @@ from pathlib import Path
 
 import numpy as np
 
-from cam_rag.method.abduction import arbitrate, validate_joint_abduction
+from cam_rag.method.abduction import validate_joint_abduction
 from cam_rag.method.claims import index_sentences, materialize_claims, split_sentences
 from cam_rag.method.config import CamConfig
 from cam_rag.method.generation import select_evidence, tree_prompt
 from cam_rag.method.splitting import build_tree, conditional_proposals, mdl_gain, residual_nodes
-from cam_fixtures import claim_value, cluster_metadata, extraction_output, query_frame
+from cam_fixtures import claim_value, cluster_metadata
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,10 +37,8 @@ def cindy_fixture():
         answer_ids = [sid for sid, text in table.items() if answer in text or (doc["id"] == "F2" and "Cindy Lou Who" in text)]
         scope_ids = [sid for sid, text in table.items() if condition[:4] in text]
         ids = list(dict.fromkeys([*scope_ids, *answer_ids]))
-        data[doc["id"]] = [claim_value(answer, " ".join(table[sid] for sid in answer_ids)[:320], ids,
-            [{"dimension": "adaptation", "value": condition, "sentence_ids": scope_ids}])]
-    frame = query_frame("Cindy Lou Who in How the Grinch Stole Christmas", "performer", ["adaptation"])
-    claims, rejected = materialize_claims(extraction_output(data, frame), documents, 0, tables)
+        data[doc["id"]] = [claim_value(answer, " ".join(table[sid] for sid in answer_ids)[:320], ids)]
+    claims, rejected = materialize_claims(data, documents, 0, tables)
     if rejected:
         raise AssertionError(rejected)
     return example, documents, claims, conditions
@@ -49,10 +46,9 @@ def cindy_fixture():
 
 def joint_pair(claims, conditions, anchors=(0, 1)):
     selected = [{"cluster_id": f"Y{i+1}", "claim_index": i} for i in anchors]
-    data = {"clusters": [cluster_metadata(f"Y{i+1}", claims[i]["id"], conditions[i],
-                                         claims[i]["local_scope"][0]["sentence_ids"], "adaptation") for i in anchors],
+    data = {"clusters": [cluster_metadata(f"Y{i+1}", claims[i]["id"], conditions[i]) for i in anchors],
             "relations": [{"a": selected[0]["cluster_id"], "b": selected[1]["cluster_id"], "is_conflict": True,
-                           "relation": "Conditional", "reason_type": "conditional_coexistence", "reason": "Different adaptations"}]}
+                           "relation": "Conditional", "reason": "Different adaptations"}]}
     return selected, data
 
 
@@ -87,96 +83,14 @@ class CamV22Tests(unittest.TestCase):
         self.assertAlmostEqual(values["gain"], kl_bits - values["penalty_bits"])
         with self.assertRaises(ValueError):
             mdl_gain(list(range(6)), [[0], [0, 1]], ("film", "stage"), weights, labels, .1)
-
-    def test_true_constraint_flag_cannot_override_invalid_or_uncertain_in_call_check(self):
-        _, documents, claims, _ = cindy_fixture()
-        claim = claims[0]
-        for status in ("invalid", "uncertain"):
-            value = claim_value(claim["answer"], claim["statement"], claim["sentence_ids"])
-            value["validation_status"] = status
-            accepted, rejected = materialize_claims(extraction_output({documents[0]["id"]: [value]}, claim["query_frame"]),
-                                                     documents[:1], 0, {claim["source_id"]: claim["sentence_table"]})
-            self.assertEqual(accepted, [])
-            self.assertEqual(rejected[0]["gate"], "A")
-
-    def test_scope_sentence_ids_are_strictly_passage_local(self):
-        _, documents, claims, _ = cindy_fixture()
-        claim = claims[0]
-        value = claim_value(claim["answer"], claim["statement"], claim["sentence_ids"],
-                            [{"dimension": "adaptation", "value": "2000 live-action film",
-                              "sentence_ids": [claim["sentence_ids"][0], claims[1]["sentence_ids"][0]]}])
-        accepted, rejected = materialize_claims(extraction_output({documents[0]["id"]: [value]}, claim["query_frame"]),
-                                                 documents[:1], 0, {claim["source_id"]: claim["sentence_table"]})
-        self.assertEqual(accepted, [])
-        self.assertEqual(rejected[0]["gate"], "grounding")
-
-    def test_joint_gate_rejects_equivalent_bound_mixed_or_ungrounded_conditions(self):
-        _, _, claims, conditions = cindy_fixture()
-        selected, original = joint_pair(claims, conditions)
-        accepted, rejected = validate_joint_abduction(original, selected, claims)
-        self.assertEqual(len(accepted), 1)
-        self.assertEqual(rejected, [])
-        for issue in ("equivalent", "bound", "mixed", "unknown_sentence", "wrong_reason"):
-            data, inputs = copy.deepcopy(original), copy.deepcopy(claims)
-            if issue == "equivalent":
-                data["clusters"][0].update(condition="first production")
-                data["clusters"][1].update(condition="inaugural production")
-                for cluster in data["clusters"]:
-                    cluster["scope"]["value"] = "first production"
-            elif issue == "bound":
-                for claim in inputs:
-                    claim["query_frame"]["explicit_constraints"] = [{"dimension": "adaptation", "value": "2000 film"}]
-            elif issue == "mixed":
-                inputs[1]["query_frame"]["unspecified_dimensions"].append("location")
-                data["clusters"][1]["scope"]["dimension"] = "location"
-            elif issue == "unknown_sentence":
-                data["clusters"][0]["scope"]["sentence_ids"].append("P999-S1")
-            else:
-                data["relations"][0]["reason_type"] = "compatible_answers"
-            accepted, rejected = validate_joint_abduction(data, selected, inputs)
-            self.assertEqual(accepted, [], issue)
-            self.assertTrue(rejected, issue)
-
-    def test_scope_veto_removes_one_claim_not_its_answer_cluster(self):
-        _, _, claims, conditions = cindy_fixture()
-        selected, data = joint_pair(claims, conditions)
-        data["clusters"][0]["claim_status"] = "invalid"
-        data["relations"][0].update(relation="Noise", is_conflict=False, reason_type="scope_violation")
-        accepted, rejected = validate_joint_abduction(data, selected, claims)
-        self.assertEqual(rejected, [])
-        active, excluded = arbitrate(accepted, np.ones(4), [[0, 2], [1], [3]], .1, claims)
-        self.assertEqual(active, [1, 2, 3])
-        self.assertEqual([item["index"] for item in excluded], [0])
-        data["clusters"][0]["claim_status"] = "valid"
-        data["relations"][0].update(is_conflict=True, reason_type="same_scope_conflict")
-        accepted, rejected = validate_joint_abduction(data, selected, claims)
-        active, excluded = arbitrate(accepted, np.array([1., .1, 1., 1.]), [[0, 2], [1], [3]], .1,
-                                     claims, preserve_conflicts=True)
-        self.assertEqual(active, [0, 1, 2, 3])
-        self.assertEqual(excluded, [])
-
-    def test_rejected_condition_keeps_valid_claims_but_uncertain_facts_do_not_enter_tree(self):
-        _, _, claims, conditions = cindy_fixture()
-        selected, data = joint_pair(claims, conditions)
-        data["relations"][0].update(relation="Noise", is_conflict=False, reason_type="insufficient_evidence")
-        accepted, rejected = validate_joint_abduction(data, selected, claims)
-        self.assertEqual(rejected, [])
-        active, _ = arbitrate(accepted, np.ones(4), [[0], [1], [2], [3]], .1, claims)
-        self.assertEqual(active, [0, 1, 2, 3])
-        data["clusters"][0]["claim_status"] = "uncertain"
-        accepted, _ = validate_joint_abduction(data, selected, claims)
-        active, excluded = arbitrate(accepted, np.ones(4), [[0], [1], [2], [3]], .1, claims)
-        self.assertEqual(active, [1, 2, 3])
-        self.assertEqual(excluded[0]["reason"], "uncertain_claim")
-
     def test_anchors_survive_lower_relevance_and_legal_residual_competes_for_budget(self):
         example, documents, claims, conditions = cindy_fixture()
         selected_clusters, data = joint_pair(claims, conditions)
         attrs, rejected = validate_joint_abduction(data, selected_clusters, claims)
         self.assertEqual(rejected, [])
-        proposals = conditional_proposals(attrs, range(4), lambda texts: np.eye(2))
-        # Deliberately misleading vectors cannot assign the other adaptations without scope support.
-        vectors = np.array([[1., 0.], [0., 1.], [1., 0.], [0., 1.]])
+        proposals = conditional_proposals(attrs, range(4), lambda texts: np.eye(2), claims)
+        # Non-anchor sentence matches are ambiguous, so their valid evidence stays residual.
+        vectors = np.array([[1., 0.], [0., 1.], [.7, .7], [.7, .7]])
         tree = build_tree(list(range(4)), proposals, vectors, np.ones(4), np.arange(4), CamConfig(), claims)
         self.assertEqual(tree["residual_indices"], [2, 3])
         selection = {}
@@ -202,11 +116,11 @@ class CamV22Tests(unittest.TestCase):
         _, documents, claims, conditions = cindy_fixture()
         selected, data = joint_pair(claims, conditions)
         attrs, _ = validate_joint_abduction(data, selected, claims)
-        proposals = conditional_proposals(attrs, range(4), lambda texts: np.eye(2))
+        proposals = conditional_proposals(attrs, range(4), lambda texts: np.eye(2), claims)
         tree = build_tree(list(range(4)), proposals, np.ones((4, 2)), np.ones(4), np.arange(4), CamConfig(), claims)
         branch = tree["children"][0]
         branch["conditions"].append("unsupported ancestor")
-        branch["condition_scopes"].append({"dimension": "period", "value": "unsupported ancestor"})
+        branch["condition_scopes"].append({"condition": "unsupported ancestor"})
         selection = {}
         selected, branches = select_evidence(tree["children"], claims, documents, 5, selection_trace=selection)
         self.assertEqual(len(branches), 1)

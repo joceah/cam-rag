@@ -19,8 +19,7 @@ from cam_rag.method.generation import route, select_evidence, strict_degeneratio
 from cam_rag.method.splitting import build_tree, mdl_gain, shannon_data_bits, split_weights
 from cam_rag.prompts import build_prompt
 from cam_rag.structured import parse_structured
-from cam_fixtures import (GAME_FRAME, certify_node, checked_proposal, claim_value, cluster_metadata, extraction_output,
-                          grounded_document, pair_checks)
+from cam_fixtures import (certify_node, checked_proposal, claim_value, cluster_metadata, grounded_document)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,7 +39,7 @@ class CamMethodTests(unittest.TestCase):
             sid, sentence = next((sid, text) for sid, text in tables[doc["id"]].items()
                                  if '"The House I Live In' in text)
             data[doc["id"]] = [claim_value(answer, sentence.replace('"', "'"), [sid])]
-        claims, rejected = materialize_claims(extraction_output(data, GAME_FRAME), docs, 0, tables)
+        claims, rejected = materialize_claims(data, docs, 0, tables)
         self.assertEqual(rejected, [])
         self.assertEqual(len(claims), 3)
         for claim, doc in zip(claims, docs):
@@ -49,22 +48,22 @@ class CamMethodTests(unittest.TestCase):
             self.assertNotIn("quote", claim)
         self.assertIn('"The House I Live In"', claims[0]["support_span"])
 
-    def test_sentence_lookup_rejects_any_cross_passage_or_nonexistent_id(self):
+    def test_sentence_lookup_strips_cross_passage_and_nonexistent_ids(self):
         docs = real_example("condambigqa/train.jsonl", 1042)["evidence"][:2]
         tables = index_sentences(docs)
         first, second = [next(iter(tables[d["id"]])) for d in docs]
-        value = claim_value("Abel Meeropol", "Meeropol wrote the song.", [])
+        value = {"answer": "Abel Meeropol", "statement": "Meeropol wrote the song.",
+                 "satisfies_all_constraints": True, "constraint_violation": ""}
         data = {docs[0]["id"]: [{**value, "sentence_ids": [second, first]}],
                 docs[1]["id"]: [{**value, "sentence_ids": [first, "P999-S1"]}]}
-        claims, rejected = materialize_claims(extraction_output(data, GAME_FRAME), docs, 0, tables)
-        self.assertEqual(claims, [])
-        self.assertEqual(len(rejected), 2)
-        self.assertEqual(rejected[1]["source_id"], docs[1]["id"])
+        claims, rejected = materialize_claims(data, docs, 0, tables)
+        self.assertEqual([c["sentence_ids"] for c in claims], [[first]])
+        self.assertEqual(rejected[0]["source_id"], docs[1]["id"])
         self.assertEqual(rejected[0]["gate"], "grounding")
         # IDs are restored in original sentence order, independently of model ordering.
         ids = list(tables[docs[1]["id"]])[:2]
         data[docs[1]["id"]] = [{**value, "sentence_ids": list(reversed(ids))}]
-        claims, _ = materialize_claims(extraction_output(data, GAME_FRAME), docs, 0, tables)
+        claims, _ = materialize_claims(data, docs, 0, tables)
         self.assertEqual(claims[-1]["sentence_ids"], ids)
         self.assertEqual(claims[-1]["support_span"], "\n".join(tables[docs[1]["id"]][sid] for sid in ids))
 
@@ -271,10 +270,10 @@ class CamMethodTests(unittest.TestCase):
         self.assertIn(quote, doc["text"])
         table = index_sentences([doc])[doc["id"]]
         sid = next(sid for sid, sentence in table.items() if quote in sentence)
-        claims, rejected = materialize_claims(extraction_output({"F2": [
+        claims, rejected = materialize_claims({"F2": [
             claim_value(answer, statement, [sid])
             for answer, statement in (("four minutes", "A casual match lasts four minutes."),
-                                      ("three minutes", "A ranked match lasts three minutes."))]}, GAME_FRAME), [doc], 0)
+                                      ("three minutes", "A ranked match lasts three minutes."))]}, [doc], 0)
         self.assertEqual(rejected, [])
         # Deliberately identical vectors: distinct quantities must remain distinct.
         clusters, labels = cluster_claims(claims, np.ones((2, 1)), .85)
@@ -347,7 +346,7 @@ class CamMethodTests(unittest.TestCase):
 
     def test_grounding_uses_ids_and_ignores_model_copied_quotes(self):
         docs = [grounded_document(d) for d in real_example("faitheval/inconsistent/test.jsonl")["evidence"][:2]]
-        item = {**pair_checks(docs, ("first condition", "second condition")),
+        item = {
                 "is_conflict": True, "relation": "Conditional", "condition_a": "first condition", "condition_b": "second condition",
                 "claim_id_a": docs[0]["id"], "claim_id_b": docs[1]["id"],
                 "quote_a": "THIS IS NOT IN THE SOURCE"}
@@ -359,13 +358,11 @@ class CamMethodTests(unittest.TestCase):
 
     def test_noise_ties_and_non_conflicts_keep_both_clusters(self):
         groups = [[0], [1]]
-        claims = [{"local_scope": []}, {"local_scope": []}]
-        noise = {"is_conflict": True, "relation": "Noise", "pair": [0, 1], "reason_type": "same_scope_conflict", "invalid_indices": []}
-        active, excluded = arbitrate([noise], np.ones(2), groups, .1, claims)
+        noise = {"is_conflict": True, "relation": "Noise", "pair": [0, 1]}
+        active, excluded = arbitrate([noise], np.ones(2), groups, .1)
         self.assertEqual(active, [0, 1])
         self.assertEqual(excluded, [])
-        active, excluded = arbitrate([{**noise, "is_conflict": False, "reason_type": "compatible_answers"}],
-                                     np.array([.1, .9]), groups, .1, claims)
+        active, excluded = arbitrate([{**noise, "is_conflict": False}], np.array([.1, .9]), groups, .1)
         self.assertEqual(active, [0, 1])
         self.assertEqual(excluded, [])
 
@@ -379,18 +376,18 @@ class CamMethodTests(unittest.TestCase):
         conditions = ("in the 2017 film", "in the 2022 special")
         for doc, year in zip(docs, ("2017", "2022")):
             self.assertIn(year, doc["title"] + doc["text"])
-        attribution = validate_attribution({**pair_checks(docs, conditions, "version"),
+        attribution = validate_attribution({
                                            "is_conflict": True, "relation": "Conditional",
                                            "condition_a": conditions[0], "condition_b": conditions[1],
                                            "claim_id_a": docs[0]["id"], "claim_id_b": docs[1]["id"],
                                            "reason": "Different source-supported versions."}, (0, 1), docs)
         weights = np.array([.9, .4])
-        active, excluded = arbitrate([attribution], weights, [[0], [1]], .1, docs)
+        active, excluded = arbitrate([attribution], weights, [[0], [1]], .1)
         self.assertEqual(active, [0, 1])
         self.assertEqual(excluded, [])
         claims = [{**grounded_document(doc, i + 1), "id": f"C{i+1}"}
                   for i, doc in enumerate(docs)]
-        tree = build_tree(active, [checked_proposal((0, 1), conditions, np.eye(2), claims, "version")], np.eye(2),
+        tree = build_tree(active, [checked_proposal((0, 1), conditions, np.eye(2), claims)], np.eye(2),
                           weights, np.array([0, 1]), CamConfig(mdl_lambda=0, max_depth=1), claims)
         self.assertEqual([n["conditions"] for n in tree["children"]], [[conditions[0]], [conditions[1]]])
 
@@ -432,11 +429,9 @@ class CamMethodTests(unittest.TestCase):
 
     def test_noise_arbitration_uses_cluster_mass(self):
         groups = [[0, 2], [1]]
-        scope = [{"dimension": "version", "value": "same version"}]
-        claims = [{"local_scope": scope} for _ in range(3)]
         noise = [{"is_conflict": True, "relation": "Noise", "pair": [0, 1],
-                  "reason_type": "same_scope_conflict", "invalid_indices": []}]
-        active, excluded = arbitrate(noise, np.array([.2, .7, .2]), groups, .1, claims)
+                  "reason": "Conflicting source facts."}]
+        active, excluded = arbitrate(noise, np.array([.2, .7, .2]), groups, .1)
         self.assertEqual(active, [1])
         self.assertEqual([r["index"] for r in excluded], [0, 2])
         self.assertTrue(all(r["reason"] == "lower_reliability_noise" for r in excluded))
@@ -457,17 +452,16 @@ class CamMethodTests(unittest.TestCase):
     def test_grounding_includes_noise_and_claim_schema_only_requests_sentence_ids(self):
         docs = [grounded_document(d) for d in real_example("faitheval/inconsistent/test.jsonl")["evidence"][:2]]
         item = {"is_conflict": True, "relation": "Noise",
-                "reason_type": "same_scope_conflict", "claim_status_a": "valid", "claim_status_b": "valid",
                 "claim_id_a": docs[0]["id"], "claim_id_b": docs[1]["id"]}
         self.assertEqual(validate_attribution(item, (0, 1), docs)["quote_b"], docs[1]["support_span"])
         self.assertNotIn("quote_a", ABDUCTION_SCHEMA["properties"])
         schema = claim_schema(docs, 3)
-        properties = schema["properties"]["claims"]["properties"][docs[0]["id"]]["items"]["properties"]
+        properties = schema["properties"][docs[0]["id"]]["items"]["properties"]
         self.assertNotIn("quote", properties)
         self.assertNotIn("support_span", properties)
         self.assertEqual(properties["sentence_ids"]["maxItems"], 2)
         self.assertEqual(properties["satisfies_all_constraints"]["type"], "boolean")
-        item.update(relation="Conditional", reason_type="conditional_coexistence",
+        item.update(relation="Conditional",
                     condition_a="according to document A", condition_b="according to document B")
         with self.assertRaisesRegex(StageOutputError, "Source labels"):
             validate_attribution(item, (0, 1), docs)
@@ -477,13 +471,12 @@ class CamMethodTests(unittest.TestCase):
         quote = "Matches last only four minutes for a casual and three minutes for a ranked."
         claims = [{**grounded_document(doc), "id": f"C{i+1}"} for i in range(3)]
         selected = [{"cluster_id": f"Y{i+1}", "claim_index": i} for i in range(3)]
-        data = {"clusters": [cluster_metadata(f"Y{i+1}", f"C{i+1}" if i < 2 else "C999", condition,
-                                              claims[i]["sentence_ids"], "mode")
+        data = {"clusters": [cluster_metadata(f"Y{i+1}", f"C{i+1}" if i < 2 else "C999", condition)
                              for i, condition in enumerate(("in casual mode", "in ranked mode", "third context"))],
                 "relations": [{"a": "Y1", "b": "Y2", "is_conflict": True,
-                               "relation": "Conditional", "reason_type": "conditional_coexistence", "reason": "Distinct modes."},
+                               "relation": "Conditional", "reason": "Distinct modes."},
                               {"a": "Y1", "b": "Y3", "is_conflict": True,
-                               "relation": "Noise", "reason_type": "same_scope_conflict", "reason": "Invalid test cluster."}]}
+                               "relation": "Noise", "reason": "Invalid test cluster."}]}
         accepted, rejected = validate_joint_abduction(data, selected, claims)
         self.assertEqual([v["cluster_pair"] for v in accepted], [["Y1", "Y2"]])
         self.assertTrue(any("representative" in v["reason"] for v in rejected))
@@ -495,10 +488,10 @@ class CamMethodTests(unittest.TestCase):
         claims = [{**grounded_document(doc), "id": f"C{i+1}", "answer": answer,
                    "statement": quote} for i, answer in enumerate(("four minutes", "three minutes"))]
         selected = [{"cluster_id": f"Y{i+1}", "claim_index": i, "weight": 1.} for i in range(2)]
-        data = {"clusters": [cluster_metadata(f"Y{i+1}", f"C{i+1}", condition, claims[i]["sentence_ids"], "mode")
+        data = {"clusters": [cluster_metadata(f"Y{i+1}", f"C{i+1}", condition)
                              for i, condition in enumerate(("in casual mode", "in ranked mode"))],
                 "relations": [{"a": "Y1", "b": "Y2", "is_conflict": True,
-                               "relation": "Conditional", "reason_type": "conditional_coexistence", "reason": "Different modes."}]}
+                               "relation": "Conditional", "reason": "Different modes."}]}
         accepted, rejected = validate_joint_abduction(data, selected, claims)
         self.assertEqual(len(accepted), 1)
         self.assertEqual(rejected, [])

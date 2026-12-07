@@ -46,7 +46,7 @@ class CamPipeline:
         trace = {"method_version": "v2", "client_retry_policy": TRUNCATION_RETRY_POLICY,
                  "prompt_versions": dict(PROMPT_VERSIONS), "claim_validation_policy": VALIDATION_POLICY,
                  "split_policy": SPLIT_POLICY, "abduction_normalization_policy": NORMALIZATION_POLICY,
-                 "abduction_format_retries": 0,
+                 "abduction_format_retries": 0, "claim_extraction_failed": False,
                  "citation_policy": CITATION_POLICY,
                  "candidate_ids": [d["id"] for d in documents],
                  "calls": [], "branches": [], "rejected_claims": [], "constraint_filtered_count": 0}
@@ -86,9 +86,17 @@ class CamPipeline:
             sentence_tables = index_sentences(documents)
             for start in range(0, len(documents), self.config.claim_batch_size):
                 batch = documents[start:start + self.config.claim_batch_size]
-                data, _ = request(f"answer_extraction:{start}", claim_prompt(example["query"], batch, sentence_tables),
-                                  self.config.claim_max_tokens, claim_schema(batch, self.config.claim_max_answers),
-                                  claim_batch_schema(batch, self.config.claim_max_answers))
+                stage = f"answer_extraction:{start}"
+                try:
+                    data, _ = request(stage, claim_prompt(example["query"], batch, sentence_tables),
+                                      self.config.claim_max_tokens, claim_schema(batch, self.config.claim_max_answers),
+                                      claim_batch_schema(batch, self.config.claim_max_answers))
+                except StageOutputError as error:
+                    trace.update(claim_extraction_failed=True,
+                                 claim_extraction_failure={"stage": stage, "reason": str(error)},
+                                 fallback_reason="claim_extraction_failed")
+                    claims = []
+                    break
                 accepted, rejected = materialize_claims(data, batch, len(claims), sentence_tables)
                 claims.extend(accepted)
                 trace["rejected_claims"].extend(rejected)
@@ -138,19 +146,17 @@ class CamPipeline:
                         attributions.extend(accepted)
                         trace["rejected_attributions"].extend(rejected)
                         break
-            active, excluded = arbitrate(attributions, weights, clusters, self.config.noise_weight_margin, claims,
-                                          preserve_conflicts=example["dataset"] == "faitheval"
-                                          and example["task"] == "inconsistent")
+            active, excluded = arbitrate(attributions, weights, clusters, self.config.noise_weight_margin)
             trace["excluded"] = [{**r, "claim_id": claims[r["index"]]["id"],
                                    "evidence_id": claims[r["index"]]["source_id"],
                                    "by_evidence_id": claims[r["by"]]["source_id"]} for r in excluded]
             trace["unresolved_noise"] = [item["cluster_pair"] for item in attributions
                                          if item["is_conflict"] and item["relation"] == "Noise"
                                          and all(p in active for p in item["pair"])]
-            proposals = conditional_proposals(attributions, active, self.encode_texts)
-            # Scope vectors only screen matches; Gate C also requires grounded canonical scope equality.
-            claim_vectors = self.encode_texts(["; ".join(f"{s['dimension']}: {s['value']}" for s in c["local_scope"])
-                                                for c in claims]) if proposals else None
+            proposals = conditional_proposals(attributions, active, self.encode_texts, claims)
+            # Restore the original sentence representation; membership stays Claim-local and exclusive.
+            claim_vectors = self.encode_texts([c["support_span"] for c in claims]) if proposals else None
+            trace["conditional_proposal_count"] = len(proposals)
             tree = build_tree(active, proposals, claim_vectors, weights, labels, self.config, claims)
             trace["tree"] = tree
             nodes, trace["routing"] = route(tree, example, self.encode_texts)
