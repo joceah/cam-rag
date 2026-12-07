@@ -5,7 +5,7 @@ from cam_rag.method.config import CamConfig
 # One frozen set for every dataset; native answer formats remain task adapters.
 PROMPT_VERSIONS = {
     "claim_extraction": "sentence-id-question-constraints-v1",
-    "abduction": "joint-cluster-claim-ids-format-repair-v5",
+    "abduction": "joint-question-first-source-grounded-v7",
     "generation": "complete-path-anchor-residual-claim-index-v10",
 }
 
