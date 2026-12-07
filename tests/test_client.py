@@ -20,9 +20,16 @@ class ClientTests(unittest.TestCase):
         cls.stopped = next(r["raw_response"] for r in rows if r["finish_reason"] == "stop")
 
     def response(self, text, finish_reason):
-        return Mock(status_code=200, json=Mock(return_value={
-            "choices": [{"message": {"content": text}, "finish_reason": finish_reason}],
-            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}))
+        middle = len(text) // 2
+        chunks = [
+            {"choices": [{"delta": {"role": "assistant", "content": ""}, "finish_reason": None}]},
+            *[{"choices": [{"delta": {"content": part}, "finish_reason": None}]}
+              for part in (text[:middle], text[middle:])],
+            {"choices": [{"delta": {}, "finish_reason": finish_reason}]},
+            {"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}]
+        lines = [b": keepalive", b"", *[b"data: " + json.dumps(c, ensure_ascii=False).encode("utf-8") for c in chunks],
+                 b"data: [DONE]"]
+        return Mock(status_code=200, iter_lines=Mock(return_value=iter(lines)))
 
     def test_truncation_retries_once_with_penalty_and_counts_both_attempts(self):
         for schema in (None, {"type": "object"}):
@@ -68,6 +75,32 @@ class ClientTests(unittest.TestCase):
         result = client.generate("unchanged prompt", 2048)
         self.assertEqual(session.post.call_count, 1)
         self.assertEqual(result["request_count"], 1)
+        self.assertEqual(result["text"], self.stopped)
+        self.assertEqual(result["usage"]["total_tokens"], 15)
+        self.assertTrue(session.post.call_args.kwargs["stream"])
+        self.assertTrue(session.post.call_args.kwargs["json"]["stream"])
+        self.assertEqual(session.post.call_args.kwargs["json"]["stream_options"], {"include_usage": True})
+        session.post.return_value.close.assert_called_once()
+
+    def test_incomplete_stream_is_not_returned_as_a_success(self):
+        client = ChatClient("http://127.0.0.1:18523/v1", "offline-fixture")
+        session = client.sessions.client = Mock()
+        response = session.post.return_value = Mock(status_code=200)
+        response.iter_lines.return_value = iter([b'data: {"choices":[{"delta":{"content":"partial"}}]}'])
+        with self.assertRaisesRegex(RuntimeError, "without a completion finish_reason"):
+            client.generate("unchanged prompt", 2048)
+        self.assertEqual(session.post.call_count, 1)
+        response.close.assert_called_once()
+
+    def test_stream_error_preserves_server_detail_and_does_not_retry(self):
+        client = ChatClient("http://127.0.0.1:18523/v1", "offline-fixture")
+        session = client.sessions.client = Mock()
+        response = session.post.return_value = Mock(status_code=200)
+        response.iter_lines.return_value = iter([b'data: {"error":{"message":"stream rejection"}}'])
+        with self.assertRaisesRegex(RuntimeError, "stream rejection"):
+            client.generate("unchanged prompt", 2048)
+        self.assertEqual(session.post.call_count, 1)
+        response.close.assert_called_once()
 
     def test_connection_failure_stops_without_truncation_retry(self):
         client = ChatClient("http://127.0.0.1:18523/v1", "offline-fixture", connection_retries=0)

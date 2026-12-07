@@ -1,5 +1,6 @@
 """Small OpenAI-compatible chat client; credentials stay in environment variables."""
 
+import json
 import threading
 import time
 from urllib.parse import urlsplit
@@ -7,6 +8,32 @@ from urllib.parse import urlsplit
 import requests
 
 TRUNCATION_RETRY_POLICY = "length-retry-once-frequency-penalty-0.2-v1"
+
+
+def read_completion_stream(response):
+    """Collect one SSE completion, including the separate final usage event."""
+    fragments, usage, finish_reason = [], {}, None
+    for line in response.iter_lines():
+        if not line.startswith(b"data:"):
+            continue
+        payload = line[5:].strip()
+        if payload == b"[DONE]":
+            break
+        chunk = json.loads(payload)
+        if chunk.get("error"):
+            raise RuntimeError("Model stream error: " + json.dumps(chunk["error"], ensure_ascii=False)[:2000])
+        if chunk.get("usage"):
+            usage = chunk["usage"]
+        if chunk.get("choices"):
+            choice = chunk["choices"][0]
+            content = choice.get("delta", {}).get("content")
+            if content:
+                fragments.append(content)
+            if choice.get("finish_reason") is not None:
+                finish_reason = choice["finish_reason"]
+    if finish_reason is None:
+        raise RuntimeError("Model stream ended without a completion finish_reason")
+    return {"text": "".join(fragments), "usage": usage, "finish_reason": finish_reason}
 
 
 class ChatClient:
@@ -26,7 +53,8 @@ class ChatClient:
         body = {"model": self.model, "messages": [
             {"role": "system", "content": "You are an AI assistant who answers questions based on given context."},
             {"role": "user", "content": prompt},
-        ], "temperature": 0, "max_tokens": max_tokens, "stream": False}
+        ], "temperature": 0, "max_tokens": max_tokens, "stream": True,
+            "stream_options": {"include_usage": True}}
         if self.disable_thinking:
             body["chat_template_kwargs"] = {"enable_thinking": False}
         if json_schema is not None:
@@ -49,22 +77,23 @@ class ChatClient:
             for connection_attempt in range(self.connection_retries + 1):
                 try:
                     response = self.sessions.client.post(self.url, json=wire_body, headers=headers,
-                                                         timeout=(self.connect_timeout, self.timeout))
-                    if response.status_code >= 400:
-                        raise RuntimeError(f"Model service returned HTTP {response.status_code} on generation attempt "
-                                           f"{truncation_attempt+1}: {response.text.strip()[:2000]}")
-                    result = response.json()
+                                                         timeout=(self.connect_timeout, self.timeout), stream=True)
+                    try:
+                        if response.status_code >= 400:
+                            raise RuntimeError(f"Model service returned HTTP {response.status_code} on generation attempt "
+                                               f"{truncation_attempt+1}: {response.text.strip()[:2000]}")
+                        result = read_completion_stream(response)
+                    finally:
+                        response.close()
                     break
                 except requests.exceptions.ConnectionError as error:
                     if connection_attempt == self.connection_retries:
                         raise
                     print(f"LLM {type(error).__name__}; reconnect {connection_attempt+1}/{self.connection_retries} in 5s", flush=True)
                     time.sleep(5)
-            choice = result["choices"][0]
-            attempts.append({"text": choice["message"]["content"], "usage": result.get("usage", {}),
-                             "finish_reason": choice.get("finish_reason"),
+            attempts.append({**result,
                              "frequency_penalty": wire_body.get("frequency_penalty")})
-            if choice.get("finish_reason") != "length":
+            if result["finish_reason"] != "length":
                 break
         usage = {key: sum(a["usage"].get(key, 0) for a in attempts)
                  for key in ("prompt_tokens", "completion_tokens", "total_tokens")}
