@@ -4,8 +4,8 @@ from cam_rag.method.claims import split_sentences
 from cam_rag.method.splitting import SplitProposal
 
 
-def claim_value(answer, statement, sentence_ids):
-    return {"answer": answer, "statement": statement, "sentence_ids": sentence_ids,
+def claim_value(answer, statement, sentence_ids, condition=""):
+    return {"condition": condition, "answer": answer, "statement": statement, "sentence_ids": sentence_ids,
             "satisfies_all_constraints": True, "constraint_violation": ""}
 
 
@@ -14,7 +14,7 @@ def grounded_document(doc, passage_index=1):
     table = {f"P{passage_index}-S{i}": text for i, text in enumerate(split_sentences(doc["text"]), 1)}
     sid = next(iter(table))
     return {**doc, "source_id": doc["id"], "sentence_ids": [sid], "sentence_table": table,
-            "support_span": table[sid], "answer": doc["title"],
+            "support_span": table[sid], "answer": doc["title"], "condition": "",
             "satisfies_all_constraints": True, "constraint_violation": ""}
 
 

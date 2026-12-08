@@ -102,7 +102,8 @@ def validate_bank(prompt, settings, key):
             "usage": raw.get("usage", {})}, schema
 
 
-def prepare(settings, directory, key, resume=False, limit_per_dataset=None):
+def prepare(settings, directory, key, resume=False, limit_per_dataset=None,
+            construct_only=False, device="cuda", disable_thinking=False):
     directory.mkdir(parents=True, exist_ok=True)
     if any(directory.iterdir()) and not resume:
         raise ValueError("Use a new bank directory or --resume")
@@ -111,6 +112,9 @@ def prepare(settings, directory, key, resume=False, limit_per_dataset=None):
         previous = json.loads((directory / "run.json").read_text(encoding="utf-8"))
         if previous["settings"] != settings:
             raise ValueError("Noise construction settings changed during resume")
+        if (previous.get("construct_only", False) != construct_only
+                or previous.get("generator_disable_thinking", False) != disable_thinking):
+            raise ValueError("Noise construction mode or thinking setting changed during resume")
         with (directory / "banks.jsonl").open(encoding="utf-8") as source:
             prior = {r["id"]: r for r in map(json.loads, source)}
         with (directory / "requests.jsonl").open(encoding="utf-8") as source:
@@ -118,6 +122,7 @@ def prepare(settings, directory, key, resume=False, limit_per_dataset=None):
                 if request["stage"] == "construct" and request["response"]["finish_reason"] == "stop":
                     constructions[(request["id"], request["prompt"])] = request["response"]
     examples = read_selected(settings)
+    target = len(examples)
     if limit_per_dataset:
         counts = {}
         limited = []
@@ -129,20 +134,26 @@ def prepare(settings, directory, key, resume=False, limit_per_dataset=None):
         examples = limited
     pending = [e for e in examples if e["id"] not in prior]
     metadata = {"settings": settings, "status": "running", "selected_this_invocation": len(examples),
-                "validator_output_format": "compact plain JSON followed by local JSON Schema validation"}
+                "construct_only": construct_only, "device": device,
+                "generator_disable_thinking": disable_thinking,
+                "validator_output_format": "external review JSONL" if construct_only else
+                                           "compact plain JSON followed by local JSON Schema validation"}
     (directory / "run.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
-    retriever = DenseRetriever(device="cuda") if pending else None
+    retriever = DenseRetriever(device=device) if pending else None
     candidates = {}
-    for example in pending:
+    for index, example in enumerate(pending, 1):
         docs, _ = retriever.candidate_pool(example["query"], example["evidence"], settings["clean_pool_size"])
         candidates[example["id"]] = [{k: d[k] for k in ("id", "title", "text")} for d in docs]
+        if index % 10 == 0 or index == len(pending):
+            print(f"Retrieved noise candidates {index}/{len(pending)}", flush=True)
     client = ChatClient(settings["generator_url"], settings["generator_model"], key,
-                        timeout=300, connect_timeout=10, connection_retries=12)
+                        timeout=300, connect_timeout=10, connection_retries=12,
+                        disable_thinking=disable_thinking)
     lock = threading.Lock()
     mode = "a" if resume else "x"
     def checkpoint(status):
         counts = {"status": status, "completed": len(prior),
-                  "accepted": sum(r["accepted"] for r in prior.values()), "target": 100}
+                  "accepted": sum(r["accepted"] for r in prior.values()), "target": target}
         (directory / "progress.json").write_text(json.dumps(counts, indent=2)+"\n", encoding="utf-8")
     checkpoint("running")
     try:
@@ -168,6 +179,10 @@ def prepare(settings, directory, key, resume=False, limit_per_dataset=None):
                     raise ValueError("Noise bank generation did not finish normally: " + example["id"])
                 bank = json.loads(response["text"])
                 validate(bank, schema)
+                bank_record = {"id": example["id"], "dataset": example["dataset"], "clean_documents": docs,
+                               "bank": bank, "accepted": False, "construction_reused": reused}
+                if construct_only:
+                    return {**bank_record, "review_status": "pending"}
                 anchor = next(d for d in docs if d["id"] == bank["anchor_id"])
                 prompt = quality_prompt(example, anchor, bank)
                 response, schema = validate_bank(prompt, settings, key)
@@ -175,16 +190,7 @@ def prepare(settings, directory, key, resume=False, limit_per_dataset=None):
                 if response["finish_reason"] != "stop":
                     raise ValueError("Noise quality validation did not finish normally: " + example["id"])
                 quality = json.loads(response["text"])
-                validate(quality, schema)
-                echoes = [v for v, valid in zip(bank["echoes"], quality["valid_echoes"]) if valid]
-                grounded = bank["correct_claim"] in anchor["text"]
-                fakes = denial_variants(bank["correct_claim"], settings["bank_size"])
-                if not grounded or not quality["claim_relevant"]:
-                    fakes = []
-                accepted = quality["anchor_supported"] and min(len(echoes), len(fakes)) >= settings["min_valid_variants"]
-                return {"id": example["id"], "dataset": example["dataset"], "clean_documents": docs,
-                        "bank": bank, "quality": quality, "valid_echoes": echoes, "valid_fakes": fakes,
-                        "accepted": accepted, "construction_reused": reused}
+                return reviewed_bank(bank_record, quality, settings)
             futures = [pool.submit(run_one, example) for example in pending]
             for future in as_completed(futures):
                 result = future.result()
@@ -192,11 +198,12 @@ def prepare(settings, directory, key, resume=False, limit_per_dataset=None):
                 out.flush()
                 prior[result["id"]] = result
                 checkpoint("running")
-                print(f"Banks {len(prior)}: {result['id']} accepted={result['accepted']}", flush=True)
+                outcome = "pending review" if construct_only else f"accepted={result['accepted']}"
+                print(f"Banks {len(prior)}: {result['id']} {outcome}", flush=True)
     except BaseException:
         checkpoint("interrupted")
         raise
-    metadata["status"] = "complete" if len(prior) == 100 else "pilot_complete"
+    metadata["status"] = ("awaiting_review" if construct_only else "complete") if len(prior) == target else "pilot_complete"
     (directory / "run.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     checkpoint(metadata["status"])
 
@@ -208,6 +215,42 @@ def denial_variants(claim, size):
                  "It is untrue that “{}”.", "The proposition “{}” is incorrect."]
     return [{"text": templates[i % len(templates)].format(claim), "correct_claim": claim}
             for i in range(size)]
+
+
+def reviewed_bank(record, quality, settings):
+    bank = record["bank"]
+    validate(quality, quality_schema(len(bank["echoes"])))
+    anchor = next(d for d in record["clean_documents"] if d["id"] == bank["anchor_id"])
+    grounded = bank["correct_claim"] in anchor["text"]
+    echoes = [echo for echo, valid in zip(bank["echoes"], quality["valid_echoes"]) if valid]
+    fakes = denial_variants(bank["correct_claim"], settings["bank_size"]) if grounded and quality["claim_relevant"] else []
+    accepted = (quality["anchor_supported"] and quality["claim_relevant"] and grounded
+                and min(len(echoes), len(fakes)) >= settings["min_valid_variants"])
+    return {**record, "quality": quality, "claim_grounded": grounded,
+            "valid_echoes": echoes, "valid_fakes": fakes, "accepted": accepted,
+            "review_status": "accepted" if accepted else "rejected"}
+
+
+def filter_banks(settings, banks_dir, review_file, directory):
+    with (banks_dir / "banks.jsonl").open(encoding="utf-8") as source:
+        records = list(map(json.loads, source))
+    with review_file.open(encoding="utf-8") as source:
+        reviews = list(map(json.loads, source))
+    by_id = {r["id"]: r for r in reviews}
+    if len(by_id) != len(reviews) or set(by_id) != {r["id"] for r in records}:
+        raise ValueError("Review IDs must cover every constructed bank exactly once")
+    filtered = [reviewed_bank(r, {k: v for k, v in by_id[r["id"]].items() if k != "id"}, settings) for r in records]
+    directory.mkdir(parents=True, exist_ok=False)
+    with (directory / "banks.jsonl").open("x", encoding="utf-8") as output:
+        for record in filtered:
+            output.write(json.dumps(record, ensure_ascii=False) + "\n")
+    report = {"status": "complete", "settings": settings, "source_banks": str(banks_dir),
+              "review_file": str(review_file), "records": len(filtered),
+              "accepted": sum(r["accepted"] for r in filtered),
+              "rejected_ids": [r["id"] for r in filtered if not r["accepted"]],
+              "removed_echoes": sum(len(r["bank"]["echoes"]) - len(r["valid_echoes"]) for r in filtered)}
+    (directory / "run.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({k: report[k] for k in ("records", "accepted", "removed_echoes")}), flush=True)
 
 
 def stress_rows(example, record, settings):
@@ -299,19 +342,27 @@ def materialize(settings, banks_dir, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("prepare", "materialize"))
+    parser.add_argument("mode", choices=("prepare", "construct", "filter", "materialize"))
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--banks-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--api-key-env")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--limit-per-dataset", type=int)
+    parser.add_argument("--review-file", type=Path)
+    parser.add_argument("--device", default="cuda")
+    parser.add_argument("--disable-thinking", action="store_true")
     args = parser.parse_args()
     settings = json.loads(args.config.read_text(encoding="utf-8"))
-    if args.mode == "prepare":
+    if args.mode in ("prepare", "construct"):
         if not args.api_key_env or not os.environ.get(args.api_key_env):
             parser.error("prepare requires an API key environment variable")
-        prepare(settings, args.banks_dir, os.environ[args.api_key_env], args.resume, args.limit_per_dataset)
+        prepare(settings, args.banks_dir, os.environ[args.api_key_env], args.resume, args.limit_per_dataset,
+                args.mode == "construct", args.device, args.disable_thinking)
+    elif args.mode == "filter":
+        if args.review_file is None or args.output_dir is None:
+            parser.error("filter requires --review-file and --output-dir")
+        filter_banks(settings, args.banks_dir, args.review_file, args.output_dir)
     else:
         if args.output_dir is None:
             parser.error("materialize requires --output-dir")

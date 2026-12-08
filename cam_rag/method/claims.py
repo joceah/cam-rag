@@ -13,18 +13,20 @@ ABBREVIATION = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|Mt|vs|etc|e\.g|i\.e)
 INITIALS = re.compile(r"\b(?:[A-Z]\.)+$")
 
 CLAIM_SCHEMA = {"type": "object", "properties": {
+    "condition": {"type": "string", "maxLength": 160},
     "answer": {"type": "string", "minLength": 1, "maxLength": 160},
     "statement": {"type": "string", "minLength": 1, "maxLength": 320},
     "sentence_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 2},
     "satisfies_all_constraints": {"type": "boolean"},
     "constraint_violation": {"type": "string", "maxLength": 320}},
-    "required": ["answer", "statement", "sentence_ids", "satisfies_all_constraints", "constraint_violation"],
+    "required": ["condition", "answer", "statement", "sentence_ids", "satisfies_all_constraints", "constraint_violation"],
     "additionalProperties": False}
 
 
 class Claim(TypedDict):
     id: str
     source_id: str
+    condition: str
     answer: str
     statement: str
     sentence_ids: list[str]
@@ -84,7 +86,14 @@ def claim_prompt(query, documents, sentence_tables=None):
         for d in documents)
     example_id = next(sid for doc in documents for sid in sentence_tables[doc["id"]])
     return (f"Question: {query}\nRetrieved passages (numbered original sentences):\n{fragments}\n\n"
-            "For EACH passage, extract short candidate answers to this question using only its text. "
+            "First understand the original question and its explicit constraints. For EACH passage, "
+            "identify candidate facts and their applicability conditions in the original text, then jointly "
+            "extract condition, answer, statement and supporting sentence IDs using only that text. "
+            "condition is a short, concrete prerequisite or scope under which the candidate answers Q; "
+            "keep it under 12 words and ground it in the cited sentences. Preserve Q's target entity, "
+            "query relation and every explicit qualifier. If no explicit additional condition appears, "
+            "use an empty condition; do not invent one or reject an otherwise valid claim. "
+            "Do not output reasoning. "
             "HARD CONSTRAINT CHECK: each candidate fact must simultaneously satisfy ALL explicit "
             "question constraints: target entity/work, nationality, identity/role, place, competition/event, "
             "season/version, and time qualifiers including first/last. Titles give context only; cite body sentences. "
@@ -96,7 +105,7 @@ def claim_prompt(query, documents, sentence_tables=None):
             "sentence_ids: one or two IDs from THIS passage. Never copy or rewrite a support_span or quote. "
             "One passage can contain multiple answers under different unspecified conditions; list them separately. "
             "Return an empty list for passages with no candidate answer. Return JSON keyed by the supplied passage IDs. "
-            'Each value is a list of {"answer":"...","statement":"...","sentence_ids":["' + example_id + '"],'
+            'Each value is a list of {"condition":"...","answer":"...","statement":"...","sentence_ids":["' + example_id + '"],'
             '"satisfies_all_constraints":true,"constraint_violation":""}.')
 
 
@@ -148,7 +157,7 @@ def materialize_claims(data, documents, offset, sentence_tables=None) -> tuple[l
             if reason:
                 rejected.append({"source_id": doc["id"], "claim": dict(value), "gate": "grounding", "reason": reason})
                 continue
-            key = (answer_key(value["answer"]), tuple(sentence_ids))
+            key = (answer_key(value["answer"]), value["condition"].strip().casefold(), tuple(sentence_ids))
             if key in seen:
                 continue
             seen.add(key)

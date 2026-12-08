@@ -7,22 +7,21 @@
 本项目研究 **CAM-RAG（Conflict-Abductive and MDL-Splitting RAG）**：面向**多条件（Multi-Conditional）且高噪声（High-Noise）知识库**的检索增强生成算法，目标面向 **KDD 2027 Cycle 2 Research Track**（可兼容 SIGIR / ACL）。
 
 当前研究依据：
-- `docs/CAM_RAG_问题定义与方法定义_V2_含新旧代码修改对照.docx`
+- `docs/CAM_RAG问题定义与方法定义_V2.2.md`
 按当前任务需要读取研究计划相关部分，不必每次完整重读。计划中的方法与实验设计仍可讨论修订；新用户决策优先于旧版计划。
 一些中间过程说明文档如果一定需要保存的话，可以放进`docs/temp`目录下
 下面的当前阶段允许你实时更新，但是必须要简洁明了，尽量几句话就概述完，不要长篇大论
 
 ## 当前阶段
-2026-12-04 按用户决定将 ConditionalQA 移出后续实验及两个默认运行入口，保留历史数据、适配和结果；默认主线为 CondAmbigQA 与 FaithEval-Inconsistent。已撤回 Dense Top-K 补充，非退化生成恢复为路由叶内每叶 Top-K，保留 0.05 软路由和首对象解析（Prompt v6）。53 项检查、两份 Bash 语法检查通过；已保存 CondAmbigQA 50 题中 11 道分裂的证据选择与原版一致，39 道未分裂不变，本轮未调用模型。
+2026-12-08 当前主方法仍为证据驱动的完整 CAM（Claim v2 / 联合归纳 v6 / 生成 v10），保留 MDL、独立 Claim 归属、锚点/residual 证据预算与严格 CF 退化；Oracle 与 NoTree 仅为诊断。固定50题及21题三环境诊断已完成；最新两项消融新增124次最终生成、154040 tokens，结果位于 results/cam_tree_ablations_20261208/，暂不据此修改正式方法。此前排除开发集的1950题七方法全量保留于 results/condambigqa_full_excl_dev50_qwen3_8b_20261204/，完整对照见 docs/core_results/；本次只做离线校验、提交与推送，不再运行实验。
 
 ## 代码、运行与目录
 
 - **代码以 Python 为主，运行和编排脚本以 Bash 为主。** 优先 Python 标准库，必要依赖写入 `requirements.txt`；默认 Python 3.10+、UTF-8。
 - Shell 示例、启动／批处理脚本优先兼容 Bash（Windows 可用 Git Bash），避免新增 PowerShell 脚本。只有确需 Windows 专有功能时才使用最小范围的 Windows 命令，并说明原因；不要为简单文件操作跨 Shell 拼接命令。
-- 核心业务逻辑放 Python，Bash 负责调用；路径通过配置、参数或 `Path(__file__)` 定位，不硬编码个人运行时。带空格或中文的路径正确引用。
-- `build_data/`：采集、整理、检查代码；`docs/`：研究材料。
-- Windows 上所有后台进程及其 curl／Python 子进程必须隐藏窗口，复用 `hidden_process_options()`；禁止因采集持续弹出控制台。
+- Windows 上所有后台进程及其 curl／Python 子进程必须隐藏窗口。
 - Word 文档的中文标题统一使用**黑体（SimHei）**，不用 MS Gothic。
+- 当**只需要实际运行代码跑实验，不需要过多的思考决策**时，尽量使用GPT-5.6 Luna的subagent来执行并让其只返回实验的**核心结果**，避免大量日志结果堆积主对话的上下文造成无效token消耗，如果无法确认是否需要调用subagent可**询问用户**
 
 ## 开发历史：可追加，默认禁止读取
 

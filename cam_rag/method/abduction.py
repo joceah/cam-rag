@@ -1,4 +1,4 @@
-"""Cluster-representative abduction with ordinary JSON and post-hoc grounding."""
+"""Contrast grounded local conditions across answer-cluster representatives."""
 
 import json
 import re
@@ -52,6 +52,7 @@ def joint_abduction_prompt(query, selected, claims):
                                        "title": claim["title"], "text": claim["text"]}
         representatives.append({"cluster_id": item["cluster_id"], "weight": item["weight"],
                                 "claim_id": claim["id"], "passage_id": claim["source_id"], "answer": claim["answer"],
+                                "condition": claim["condition"],
                                 "statement": claim["statement"], "support_span": claim["support_span"]})
     payload = {"representatives": representatives, "sources": list(sources.values())}
     ids = [v["cluster_id"] for v in selected]
@@ -59,7 +60,7 @@ def joint_abduction_prompt(query, selected, claims):
     relation_example = {"a": ids[0], "b": ids[1], "is_conflict": True,
                         "relation": "Conditional", "reason": "Short source-based explanation"}
     return (f"Question: {query}\n"
-            "HARD RULE 1 — CONSTRAINT VETO, BEFORE ANY CONDITION SEARCH: verify that BOTH "
+            "HARD RULE 1 — CONSTRAINT VETO, BEFORE ANY CONDITION COMPARISON: verify that BOTH "
             "representatives and their original evidence strictly satisfy ALL explicit constraints in Q: "
             "entity/work, nationality, identity/role, place, competition/event, season/version and time, "
             "including first/last. If EITHER fails, immediately choose relation=Noise and "
@@ -84,13 +85,20 @@ def joint_abduction_prompt(query, selected, claims):
             + "One relation's JSON syntax is: " + json.dumps(relation_example, separators=(",", ":"))
             + '. This illustrates syntax only; choose the actual label from the sources. '
               'is_conflict MUST be unquoted JSON true or false; strings "true"/"false" are INVALID. '
-            + "\n\nCompare ALL supplied answer clusters jointly, using only these sources. "
+            + "\n\nCompare the representatives' already-extracted local conditions jointly, alongside "
+              "their answers and original support sentences. Induce distinguishing conditions from this "
+              "evidence; do not work backwards from different answers to invent contexts. You may "
+              "generalize, normalize or disambiguate local conditions only when the original text supports "
+              "the result. An empty local condition is not a veto: inspect its original evidence for a "
+              "supported scope; leave it empty if none exists. Local conditions belong to individual "
+              "claims: an answer cluster can contain claims with different conditions. Never propagate "
+              "a representative's condition to every claim in its answer cluster. "
               "Return one compact JSON object, with exactly two arrays: clusters and relations. "
               "clusters: exactly one object for EACH supplied cluster_id, with string fields "
               "cluster_id, claim_id, condition. Copy the supplied representative claim_id exactly; "
               "evidence is already sentence-grounded and will be recovered by ID in the backend. "
-              "Give one consistent, concrete distinguishing condition "
-              "per cluster, using compatible values of one unspecified split dimension, "
+              "For each representative, give a concrete distinguishing condition only if grounded, "
+              "using compatible values of one unspecified split dimension, "
               "not a vague dimension such as 'different versions'. Examples: "
               "'in the 1998 animated series' versus 'in the 2015 live-action film'. "
               "Conditions must directly qualify the original question's target entity or relation; "
@@ -104,7 +112,9 @@ def joint_abduction_prompt(query, selected, claims):
               "Do not repeat pairs. Choose relation from Conditional or Noise. "
               "Only after HARD RULE 1 passes, Conditional means concrete text-supported contexts "
               "allow both answers to answer Q under its original constraints; "
-              "their cluster conditions must be nonempty and distinct. Different source-supported "
+              "the induced conditions must have a real semantic distinction that explains the answer "
+              "difference, not merely different wording. Their cluster conditions must be nonempty "
+              "and distinct. Different source-supported "
               "times and versions are ordinary conditions; do not discard evidence just because it is older. "
               "Respect any time or version explicitly fixed by the question. Noise means incompatible "
               "facts under the same entity, role, time, version and prerequisite, with no grounded "

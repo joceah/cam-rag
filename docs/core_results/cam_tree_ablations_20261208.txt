@@ -1,0 +1,9 @@
+CAM tree ablations final-only generation
+
+oracle_evidence_cf n=11 answer=31.6056 condition=20.0818 joint=8.4361 citation=42.6768
+regular50 n=50 answer=26.3938 condition=13.3568 joint=5.6469 citation=39.5714
+clean21 n=21 answer=23.7545 condition=8.6077 joint=2.9459 citation=30.5556
+echo21 n=21 answer=23.4541 condition=8.7308 joint=3.0110 citation=19.8413
+fabricated21 n=21 answer=23.7729 condition=8.9129 joint=2.9362 citation=29.7619
+
+All 124 final requests succeeded; 0 retries, 0 parse errors, 0 transport failures. Elapsed time was not recorded.

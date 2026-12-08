@@ -1,0 +1,16 @@
+{
+  "ids_file": "configs/validation_condambigqa_50.json",
+  "source_files": ["data/normalized/condambigqa/train.jsonl"],
+  "seed": 42,
+  "clean_pool_size": 20,
+  "bank_size": 8,
+  "min_valid_variants": 5,
+  "generator_model": "Qwen/Qwen3-8B",
+  "generator_url": "http://127.0.0.1:18524/v1",
+  "generator_max_tokens": 4096,
+  "workers": 2,
+  "construction_version": "source-atom-literal-denial-v3",
+  "reviewer_model": "gpt-6-luna",
+  "reviewer_type": "codex_subagent",
+  "quality_rule": "Review anchor_supported, every valid_echoes item, and claim_relevant; require a literal source claim and at least five accepted echoes."
+}

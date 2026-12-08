@@ -43,6 +43,7 @@ class CamMethodTests(unittest.TestCase):
         self.assertEqual(rejected, [])
         self.assertEqual(len(claims), 3)
         for claim, doc in zip(claims, docs):
+            self.assertEqual(claim["condition"], "")
             self.assertEqual(claim["support_span"], tables[doc["id"]][claim["sentence_ids"][0]])
             self.assertIn(claim["support_span"], doc["text"])
             self.assertNotIn("quote", claim)
@@ -52,7 +53,7 @@ class CamMethodTests(unittest.TestCase):
         docs = real_example("condambigqa/train.jsonl", 1042)["evidence"][:2]
         tables = index_sentences(docs)
         first, second = [next(iter(tables[d["id"]])) for d in docs]
-        value = {"answer": "Abel Meeropol", "statement": "Meeropol wrote the song.",
+        value = {"condition": "", "answer": "Abel Meeropol", "statement": "Meeropol wrote the song.",
                  "satisfies_all_constraints": True, "constraint_violation": ""}
         data = {docs[0]["id"]: [{**value, "sentence_ids": [second, first]}],
                 docs[1]["id"]: [{**value, "sentence_ids": [first, "P999-S1"]}]}
@@ -271,15 +272,37 @@ class CamMethodTests(unittest.TestCase):
         table = index_sentences([doc])[doc["id"]]
         sid = next(sid for sid, sentence in table.items() if quote in sentence)
         claims, rejected = materialize_claims({"F2": [
-            claim_value(answer, statement, [sid])
-            for answer, statement in (("four minutes", "A casual match lasts four minutes."),
-                                      ("three minutes", "A ranked match lasts three minutes."))]}, [doc], 0)
+            claim_value(answer, statement, [sid], condition)
+            for answer, statement, condition in (
+                ("four minutes", "A casual match lasts four minutes.", "casual matches"),
+                ("three minutes", "A ranked match lasts three minutes.", "ranked matches"))]}, [doc], 0)
         self.assertEqual(rejected, [])
         # Deliberately identical vectors: distinct quantities must remain distinct.
         clusters, labels = cluster_claims(claims, np.ones((2, 1)), .85)
         self.assertEqual(clusters, [[0], [1]])
         self.assertEqual(labels.tolist(), [0, 1])
         self.assertEqual([c["source_id"] for c in claims], ["F2", "F2"])
+        self.assertEqual([c["condition"] for c in claims], ["casual matches", "ranked matches"])
+
+    def test_same_answer_and_sentence_keep_local_conditions_without_changing_clustering(self):
+        doc = next(d for d in real_example("condambigqa/train.jsonl")["evidence"] if d["id"] == "F2")
+        sid, sentence = next((sid, text) for sid, text in index_sentences([doc])["F2"].items()
+                             if "four minutes for a casual" in text)
+        values = [claim_value("four minutes", "A casual match lasts four minutes.", [sid], condition)
+                  for condition in ("casual", "casual matches", "casual")]
+        claims, rejected = materialize_claims({"F2": values}, [doc], 0)
+        self.assertEqual(rejected, [])
+        self.assertEqual([c["condition"] for c in claims], ["casual", "casual matches"])
+        self.assertEqual([c["support_span"] for c in claims], [sentence, sentence])
+        clusters, labels = cluster_claims(claims, np.ones((2, 1)), .85)
+        self.assertEqual(clusters, [[0, 1]])
+        self.assertEqual(labels.tolist(), [0, 0])
+        # Missing/non-string conditions violate the new schema; empty strings remain legal.
+        del values[0]["condition"]
+        values[1]["condition"] = None
+        claims, rejected = materialize_claims({"F2": values[:2]}, [doc], 0)
+        self.assertEqual(claims, [])
+        self.assertEqual([r["gate"] for r in rejected], ["claim_schema", "claim_schema"])
 
     def test_same_answer_nonanchor_with_unclear_scope_remains_residual(self):
         docs = [grounded_document(d, i + 1)

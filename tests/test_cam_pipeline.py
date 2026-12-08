@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 QUOTE = "Matches last only four minutes for a casual and three minutes for a ranked."
 
 
-def claim_output(answer, statement, sentence_ids):
-    return {"answer": answer, "statement": statement, "sentence_ids": sentence_ids,
+def claim_output(answer, statement, sentence_ids, condition=""):
+    return {"condition": condition, "answer": answer, "statement": statement, "sentence_ids": sentence_ids,
             "satisfies_all_constraints": True, "constraint_violation": ""}
 
 
@@ -212,6 +212,24 @@ class CamPipelineTests(unittest.TestCase):
                 self.assertEqual(trace["abduction_format_retries"], 0)
                 self.assertEqual(client.calls[1]["schema"]["properties"]["clusters"]["maxItems"], k)
                 self.assertEqual(set(result["evidence_ids"]), {d["id"] for d in docs})
+
+    def test_joint_call_receives_local_condition_answer_and_original_span_with_no_extra_stage(self):
+        extraction = self.extraction()
+        extraction["F2"][0]["condition"] = "casual matches"
+        # The ranked scope is explicit in the original sentence even when extraction left it empty.
+        client = ScriptedClient([extraction, self.attribution(), {"conditions": []}])
+        result = CamPipeline(OfflineRetriever([self.doc]), client, CamConfig(), 5, 20).run(self.example)
+        trace = result["cam_trace"]
+        payload, _ = json.JSONDecoder().raw_decode(
+            client.calls[1]["prompt"].split("Candidate clusters and original sources:\n", 1)[1])
+        self.assertEqual([(c["condition"], c["answer"], c["support_span"])
+                          for c in payload["representatives"]],
+                         [("casual matches", "four minutes", QUOTE), ("", "three minutes", QUOTE)])
+        self.assertEqual([c["condition"] for c in trace["claims"]], ["casual matches", ""])
+        self.assertEqual(trace["tree_leaf_count"], 2)
+        self.assertEqual([c["stage"] for c in trace["calls"]],
+                         ["answer_extraction:0", "joint_abduction", "tree_generation"])
+        self.assertEqual(result["llm_calls"], 3)
 
     def test_consensus_skips_abduction_and_restores_exact_cf_protocol(self):
         extraction = self.extraction()

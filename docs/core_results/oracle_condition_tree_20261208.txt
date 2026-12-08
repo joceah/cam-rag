@@ -1,0 +1,62 @@
+Oracle Condition Tree diagnostic report
+
+Scored resolved: 30/30; uncertain: 20/50
+
+[overall n=30]
+oracle: proxy_answer_f1=0.239434, proxy_condition_f1=0.133208, proxy_joint_f1=0.050367, proxy_citation_precision=0.388426
+current_cam: proxy_answer_f1=0.248681, proxy_condition_f1=0.134152, proxy_joint_f1=0.052314, proxy_citation_precision=0.388426
+20099db: proxy_answer_f1=0.256681, proxy_condition_f1=0.139943, proxy_joint_f1=0.058250, proxy_citation_precision=0.337037
+condition_first: proxy_answer_f1=0.252521, proxy_condition_f1=0.140733, proxy_joint_f1=0.061100, proxy_citation_precision=0.362500
+
+[split n=11]
+oracle: proxy_answer_f1=0.298090, proxy_condition_f1=0.178798, proxy_joint_f1=0.072973, proxy_citation_precision=0.439394
+current_cam: proxy_answer_f1=0.316478, proxy_condition_f1=0.185417, proxy_joint_f1=0.081881, proxy_citation_precision=0.439394
+20099db: proxy_answer_f1=0.334949, proxy_condition_f1=0.186432, proxy_joint_f1=0.089386, proxy_citation_precision=0.333333
+condition_first: proxy_answer_f1=0.318735, proxy_condition_f1=0.196650, proxy_joint_f1=0.099669, proxy_citation_precision=0.353535
+
+[no_split n=19]
+oracle: proxy_answer_f1=0.205476, proxy_condition_f1=0.106814, proxy_joint_f1=0.037278, proxy_citation_precision=0.358918
+current_cam: proxy_answer_f1=0.209430, proxy_condition_f1=0.104472, proxy_joint_f1=0.035197, proxy_citation_precision=0.358918
+20099db: proxy_answer_f1=0.211369, proxy_condition_f1=0.113028, proxy_joint_f1=0.040224, proxy_citation_precision=0.339181
+condition_first: proxy_answer_f1=0.214187, proxy_condition_f1=0.108359, proxy_joint_f1=0.038771, proxy_citation_precision=0.367690
+
+Uncertain IDs and reasons:
+condambigqa:2k:train:22	源文存在多个合法口径，当前active无法认证唯一树。
+condambigqa:2k:train:55	源文存在多个合法口径，当前active无法认证唯一树。
+condambigqa:2k:train:56	源文存在多个合法口径，当前active无法认证唯一树。
+condambigqa:2k:train:128	The candidate passages do not provide a certifiable English name for the queried Zobo; active claims are unrelated names or unsupported paraphrases.
+condambigqa:2k:train:142	源文存在多个合法口径，当前active无法认证唯一树。
+condambigqa:2k:train:146	源文存在多个合法口径，当前active无法认证唯一树。
+condambigqa:2k:train:164	未限定媒介，电影/游戏/电视等合法演员超过四支。
+condambigqa:2k:train:182	未给出演出年份/巡演，候选混合Now Tour与其他巡演。
+condambigqa:2k:train:187	原题问first iPhone何时made；开发（2005）与公开宣布/上市（2007）是不同事件，不能作为同一关系的平行条件，且候选未直接认证制造日期。
+condambigqa:2k:train:195	The source distinguishes the original 1915 construction from the 1964–1967 reconstruction, but both active anchors are in answer_cluster Y1, so the existing active representation cannot certify a legal tree.
+condambigqa:2k:train:198	未限定年代/阵容，Alston、Bivins、Jackson等条件无法唯一归属。
+condambigqa:2k:train:210	2000电影、1966特辑、舞台剧等版本超过四支，未指定版本。
+condambigqa:2k:train:215	同名歌曲横跨多位作者、年份与作品，未指定媒介。
+condambigqa:2k:train:221	混合男子赛事、各洲轮次、附加赛、女足及其他世界杯，未指定赛事。
+condambigqa:2k:train:225	演讲、书籍及多个同名歌曲/作品混杂，未指定对象。
+condambigqa:2k:train:241	原著、不同年代电影、电视系列和游戏改编混杂，未指定媒介且超过四支。
+condambigqa:2k:train:257	门槛依市场、年代和媒介变化，未指定国家/时期。
+condambigqa:2k:train:261	Black Album为多个艺术家/作品同名标题，且Prince有原版与再发行。
+condambigqa:2k:train:264	同名歌曲由多个歌手/版本演唱，未指定版本。
+condambigqa:2k:train:265	电影三部曲、电视动画及其他Godzilla作品混杂，未指定作品。
+
+Verified execution notes
+Resolved generation: 30 unique successful responses; one earlier qid=condambigqa:2k:train:5 connection-refused record retained with usage unknown, followed by one successful response. No duplicate successful qids; parse errors=0. Fresh-generation usage: prompt=45356, completion=8557, total=53913; attempts=30. Oracle annotation cost unknown; upstream reuse is not new cost.
+No-split equivalence: all 19/19 no_split qids have byte-equal Oracle prompt and evidence_ids to the true condition_first baseline. Their score differences therefore are not a tree intervention; they reflect fresh generation versus the historical CF run.
+Oracle vs current-CAM per-qid checks over 30: parsed prediction equal=3, top-level evidence_ids list equal=8, evidence_ids set equal=8, citation proxy exactly equal=15. The 8 prompt-equal qids are 10,29,62,71,129,157,184,246, and each has identical top-level evidence_ids; equal group means do not imply equal per-qid outputs.
+Verified cases:
+condambigqa:2k:train:211 | What date did the second world war end? | split | evidence F1,F4,F3,F5,F2 | generated Europe/Asia/legal-end answers; the Europe date was mixed as May 7/8/13 and citations F1,F5,F2, while the reference separates Europe (May 8), Asia (Sep 2), and US legal termination (Oct 19, 1951). This supports generation condition/citation-binding error.
+condambigqa:2k:train:129 | How many houses are in the british parliament? | no_split | evidence F1,F11,F2,F3,F12 | generated 650 Commons members, 793 Lords members, and 1443 total members; reference asks two parliamentary houses (plus building interpretation). This is a verified task/answer-selection error under strict dense Top-5 degeneration.
+condambigqa:2k:train:231 | When did the state of the union address start? | split | evidence F7,F5,F11,F8,F1 | generated three near-duplicate Washington 1790 answers; reference also requires radio 1923 and live-TV 1947 interpretations. This supports incomplete condition coverage and citation selection error.
+No verified Top-K loss-of-valid-evidence case was established from these checks; citation-ID proxy is not sufficient to infer factual citation correctness.
+
+Final offline consistency checks
+Actual 30 request prompts equal render_downstream(frozen tree): 30/30. Modes: split 11, no_split 19. Oracle prompt equals Current source prompt: 8/30; no_split Oracle prompt/evidence equals true condition_first source: 19/19. Frozen split trees have 0 cross-branch duplicate Claim IDs. No confirmed Top-K loss of a valid answer Claim; no causal claim is made from citation proxy alone.
+The no_split group is a strict CF-input replay with fresh generation; its differences from historical CF are not attributable to a tree intervention. Overall changes should therefore be read as no observed clear benefit under this 30-question current active/Claim/depth/branch diagnostic, not as a full-50 theoretical upper bound.
+Percent table (answer / condition / joint / citation):
+overall: Oracle 23.94% / 13.32% / 5.04% / 38.84%; Current 24.87% / 13.42% / 5.23% / 38.84%; 20099db 25.67% / 13.99% / 5.83% / 33.70%; CF 25.25% / 14.07% / 6.11% / 36.25%.
+split: Oracle 29.81% / 17.88% / 7.30% / 43.94%; Current 31.65% / 18.54% / 8.19% / 43.94%; 20099db 33.49% / 18.64% / 8.94% / 33.33%; CF 31.87% / 19.66% / 9.97% / 35.35%.
+no_split: Oracle 20.55% / 10.68% / 3.73% / 35.89%; Current 20.94% / 10.45% / 3.52% / 35.89%; 20099db 21.14% / 11.30% / 4.02% / 33.92%; CF 21.42% / 10.84% / 3.88% / 36.77%.
+Oracle-minus-baseline deltas in percentage points (answer / condition / joint / citation): overall vs Current -0.924662 / -0.094361 / -0.194771 / 0.000000; vs 20099db -1.724707 / -0.673463 / -0.788351 / +5.138889; vs CF -1.308650 / -0.752431 / -1.073385 / +2.592593. Split vs Current -1.838875 / -0.661865 / -0.890756 / 0.000000; vs 20099db -3.685941 / -0.763312 / -1.641302 / +10.606061; vs CF -2.064500 / -1.785140 / -2.669544 / +8.585859.

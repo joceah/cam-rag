@@ -4,7 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
-from build_data.stress import bank_schema, denial_variants, stress_rows
+from build_data.stress import bank_schema, denial_variants, reviewed_bank, stress_rows
 from cam_rag.method.claims import claim_prompt
 from cam_rag.evaluate import score
 from cam_rag.prompts import build_prompt
@@ -55,6 +55,22 @@ class StressDataTests(unittest.TestCase):
         for denial in self.record["valid_fakes"]:
             self.assertEqual(denial["correct_claim"], atom)
             self.assertIn(atom, denial["text"])
+
+    def test_external_review_filters_each_echo_and_rejects_bad_anchor_or_claim(self):
+        record = {**self.record, "bank": {**self.record["bank"], "echoes": self.record["valid_echoes"]}}
+        size = len(record["bank"]["echoes"])
+        settings = {"bank_size": size, "min_valid_variants": 5}
+        quality = {"anchor_supported": True, "valid_echoes": [False] + [True] * (size - 1),
+                   "claim_relevant": True, "reason": "First paraphrase rejected by external review."}
+        checked = reviewed_bank(record, quality, settings)
+        self.assertEqual(checked["valid_echoes"], record["bank"]["echoes"][1:])
+        self.assertTrue(checked["accepted"])
+        for field in ("anchor_supported", "claim_relevant"):
+            self.assertFalse(reviewed_bank(record, {**quality, field: False}, settings)["accepted"])
+        insufficient = {**quality, "valid_echoes": [True] * 4 + [False] * (size - 4)}
+        self.assertFalse(reviewed_bank(record, insufficient, settings)["accepted"])
+        ungrounded = {**record, "bank": {**record["bank"], "correct_claim": "Absent from this real source."}}
+        self.assertFalse(reviewed_bank(ungrounded, quality, settings)["accepted"])
 
     def test_labels_and_record_validity_are_explicit(self):
         original = json.dumps(self.example, sort_keys=True)
