@@ -27,7 +27,7 @@ class CamPipeline:
     def __init__(self, retriever, client, config, top_k, pool_size, variant="a1"):
         self.retriever, self.client, self.config = retriever, client, config
         self.top_k, self.pool_size = top_k, pool_size
-        if variant not in ("v2", "a0", "a1"):
+        if variant not in ("v2", "a0", "a1", "a2"):
             raise ValueError("Unknown CAM variant")
         self.variant = variant
         self.local_inference_lock = threading.Lock()
@@ -127,7 +127,7 @@ class CamPipeline:
                          abduction_skipped=len(clusters) <= 1, rejected_attributions=[])
             attributions = []
             trace["attributions"] = attributions
-            if len(selected_clusters) > 1 and self.variant != "a1":
+            if len(selected_clusters) > 1 and self.variant not in ("a1", "a2"):
                 prompt = joint_abduction_prompt(example["query"], selected_clusters, claims)
                 wire_schema = joint_abduction_schema(selected_clusters, claims)
                 for attempt in range(2):
@@ -163,7 +163,7 @@ class CamPipeline:
                 # Flat variants retain the full candidate pool for Claim-local arbitration.
                 selected = documents
                 response = run_flat(example, selected, claims, sentence_tables, active, trace, request,
-                                    self.variant, self.config.generation_max_tokens)
+                                    self.variant, self.config.generation_max_tokens, self.config.recover_claims)
                 prediction, _ = parse_structured(response["text"], selected, example["dataset"], "flat",
                                                  response["finish_reason"])
                 if prediction["parse_error"]:

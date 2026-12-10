@@ -84,8 +84,8 @@ def main():
     parser.add_argument("--baseline-config", type=Path, default=ROOT / "configs/baselines.json",
                         help="Explicit stage budgets and alignment parameters for paper baselines")
     parser.add_argument("--cam-config", type=Path, help="Explicit CAM-RAG JSON configuration")
-    parser.add_argument("--cam-variant", choices=("a0", "a1", "v2"), default="a1",
-                        help="V3.1 joint evidence (default), Flat CAM (both retain full pool), or legacy tree")
+    parser.add_argument("--cam-variant", choices=("a0", "a1", "a2", "v2"), default="a1",
+                        help="A1 joint (default), A0 flat, A2 verification then arbitration, or V2 legacy tree")
     parser.add_argument("--cam-replay", type=Path, help="Reuse identical successful stage requests from a previous CAM-RAG run")
     parser.add_argument("--limit", type=int, help="First N native records per input file, for smoke runs only")
     parser.add_argument("--ids-file", type=Path, help="Fixed validation manifest containing an ids list")

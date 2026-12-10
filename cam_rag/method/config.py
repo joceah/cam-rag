@@ -23,6 +23,7 @@ class CamConfig:
     noise_weight_margin: float = 0.1
     abduction_max_tokens: int = 768
     generation_max_tokens: int = 2048
+    recover_claims: bool = False
     def __post_init__(self):
         if not 0 < self.cluster_sim_threshold <= 1:
             raise ValueError("cluster_sim_threshold must be in (0, 1]")
