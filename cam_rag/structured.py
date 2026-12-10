@@ -20,7 +20,7 @@ def prediction_schema(dataset, method, fragments):
     branch = {"type": "object", "properties": {
         "answer": {"type": "string", "maxLength": 512}, "citations": citations},
         "required": ["answer", "citations"], "additionalProperties": False}
-    conditional = method in ("condition_first", "cam_rag")
+    conditional = method in ("condition_first", "cam_rag") and dataset != "ramdocs"
     if conditional:
         branch["properties"]["condition"] = {"type": "string", "maxLength": 256}
         branch["required"].append("condition")
@@ -28,11 +28,11 @@ def prediction_schema(dataset, method, fragments):
         branch["properties"]["condition_citations"] = citations
         branch["required"].append("condition_citations")
     properties = {}
-    if dataset in ("condambigqa", "conditionalqa") or conditional:
+    if dataset in ("condambigqa", "conditionalqa", "ramdocs") or conditional:
         key = "conditions" if conditional else "answers"
         properties[key] = {"type": "array", "items": branch,
                            "maxItems": 3 if dataset == "condambigqa" and conditional else 32}
-    if dataset not in ("condambigqa", "conditionalqa"):
+    if dataset not in ("condambigqa", "conditionalqa", "ramdocs"):
         properties["answer"] = {"type": "string", "maxLength": 512}
     return {"type": "object", "properties": properties,
             "required": list(properties), "additionalProperties": False}

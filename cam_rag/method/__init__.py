@@ -1,4 +1,4 @@
-"""CAM-RAG V2: answer-cluster abduction and two-part Shannon MDL splitting."""
+"""Shared CAM modules; V3.1 arbitration and preserved V2 MDL tree implementation."""
 
 from cam_rag.method.config import CamConfig
 

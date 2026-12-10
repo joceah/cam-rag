@@ -16,7 +16,13 @@ from cam_rag.evaluate import score
 from cam_rag.method.config import CamConfig
 from cam_rag.method import PROMPT_VERSIONS
 from cam_rag.method.claims import index_sentences
-from cam_rag.method.pipeline import CamPipeline
+from cam_rag.method.pipeline import CamPipeline as _CamPipeline
+
+
+def CamPipeline(*args, **kwargs):
+    """Keep this suite explicitly on the legacy V2 tree path."""
+    kwargs.setdefault("variant", "v2")
+    return _CamPipeline(*args, **kwargs)
 from cam_rag.prompts import build_prompt
 from cam_fixtures import certify_node
 

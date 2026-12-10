@@ -1,0 +1,722 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 668" width="1640" height="668">
+  <defs>
+    <!-- Soft tactile drop shadows (warm neutral, never harsh black) -->
+    <filter id="sh_card" x="-10%" y="-10%" width="124%" height="128%">
+      <feDropShadow dx="0" dy="3.2" stdDeviation="4.0" flood-color="#2B303A" flood-opacity="0.09"/>
+    </filter>
+    <filter id="sh_soft" x="-8%" y="-8%" width="118%" height="122%">
+      <feDropShadow dx="0" dy="2.0" stdDeviation="3.0" flood-color="#2B303A" flood-opacity="0.06"/>
+    </filter>
+    <filter id="sh_doc" x="-16%" y="-16%" width="142%" height="142%">
+      <feDropShadow dx="1.2" dy="2.8" stdDeviation="2.6" flood-color="#2B303A" flood-opacity="0.12"/>
+    </filter>
+    <filter id="sh_icon" x="-20%" y="-20%" width="144%" height="148%">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2.4" flood-color="#2B303A" flood-opacity="0.13"/>
+    </filter>
+    <filter id="sh_tiny" x="-16%" y="-16%" width="136%" height="142%">
+      <feDropShadow dx="0" dy="1.4" stdDeviation="1.6" flood-color="#2B303A" flood-opacity="0.10"/>
+    </filter>
+
+    <!-- Soft Editorial Card & Paper Gradients -->
+    <linearGradient id="g_paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F6F5F1"/>
+    </linearGradient>
+    <linearGradient id="g_blue_card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F4F8FC"/>
+      <stop offset="100%" stop-color="#E3ECF7"/>
+    </linearGradient>
+    <linearGradient id="g_ochre_card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF9F1"/>
+      <stop offset="100%" stop-color="#F6E8D2"/>
+    </linearGradient>
+    <linearGradient id="g_sage_card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F3FAF5"/>
+      <stop offset="100%" stop-color="#DFEFE5"/>
+    </linearGradient>
+    <linearGradient id="g_coral_card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FDF4F4"/>
+      <stop offset="100%" stop-color="#F5DEDE"/>
+    </linearGradient>
+    <linearGradient id="g_stone_card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F6F4"/>
+      <stop offset="100%" stop-color="#EAE8E4"/>
+    </linearGradient>
+
+    <!-- Paper sheet tinted gradients -->
+    <linearGradient id="g_ochre_paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="100%" stop-color="#F7EBD7"/>
+    </linearGradient>
+    <linearGradient id="g_blue_paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAFDFE"/>
+      <stop offset="100%" stop-color="#E6EFF9"/>
+    </linearGradient>
+    <linearGradient id="g_stone_paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCFCFB"/>
+      <stop offset="100%" stop-color="#ECEAE6"/>
+    </linearGradient>
+    <linearGradient id="g_coral_paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF9F9"/>
+      <stop offset="100%" stop-color="#F6DFDF"/>
+    </linearGradient>
+
+    <!-- Tactile Cylindrical 3D Bar Gradients (left-to-right specular sheen!) -->
+    <linearGradient id="g_coral_bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F8E4E4"/>
+      <stop offset="32%" stop-color="#FDF4F4"/>
+      <stop offset="100%" stop-color="#E9C2C2"/>
+    </linearGradient>
+    <linearGradient id="g_blue_bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E3ECF7"/>
+      <stop offset="32%" stop-color="#F5F9FE"/>
+      <stop offset="100%" stop-color="#C8DAF0"/>
+    </linearGradient>
+    <linearGradient id="g_ochre_bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F6E6CD"/>
+      <stop offset="32%" stop-color="#FFF9F0"/>
+      <stop offset="100%" stop-color="#E7C99C"/>
+    </linearGradient>
+    <linearGradient id="g_sage_bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#DDEEE3"/>
+      <stop offset="32%" stop-color="#F3FAF5"/>
+      <stop offset="100%" stop-color="#BDDCC8"/>
+    </linearGradient>
+
+    <!-- Recessed Slot Well Gradients (darker at top to evoke carved-in depth) -->
+    <linearGradient id="g_sage_well" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#DCECE2"/>
+      <stop offset="100%" stop-color="#F2F9F4"/>
+    </linearGradient>
+    <linearGradient id="g_stone_well" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E7E5E0"/>
+      <stop offset="100%" stop-color="#F7F6F4"/>
+    </linearGradient>
+    <linearGradient id="g_empty_well" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F2F3F6"/>
+      <stop offset="100%" stop-color="#FAFBFD"/>
+    </linearGradient>
+
+    <!-- Skeuomorphic Object Materials (Ceramic Robot, Glass Visor, 3D DB, Brass Gold, Badges) -->
+    <linearGradient id="g_ceramic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#F1F3F6"/>
+      <stop offset="100%" stop-color="#DFE3EA"/>
+    </linearGradient>
+    <linearGradient id="g_visor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3C4452"/>
+      <stop offset="100%" stop-color="#222730"/>
+    </linearGradient>
+    <linearGradient id="g_db_body" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#C9DAF0"/>
+      <stop offset="30%" stop-color="#F2F7FD"/>
+      <stop offset="70%" stop-color="#D3E2F4"/>
+      <stop offset="100%" stop-color="#A8C2E2"/>
+    </linearGradient>
+    <linearGradient id="g_db_top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7FAFE"/>
+      <stop offset="100%" stop-color="#C9DCF2"/>
+    </linearGradient>
+    <linearGradient id="g_lens" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="45%" stop-color="#E7F2FD"/>
+      <stop offset="100%" stop-color="#C2DCF6"/>
+    </linearGradient>
+    <linearGradient id="g_gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFF3C4"/>
+      <stop offset="55%" stop-color="#F2CF73"/>
+      <stop offset="100%" stop-color="#E7B94C"/>
+    </linearGradient>
+    <linearGradient id="g_sage_btn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#76B390"/>
+      <stop offset="100%" stop-color="#4A8564"/>
+    </linearGradient>
+    <linearGradient id="g_ochre_btn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#DCA564"/>
+      <stop offset="100%" stop-color="#B57838"/>
+    </linearGradient>
+    <linearGradient id="g_blue_btn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#87A9D4"/>
+      <stop offset="100%" stop-color="#587BA9"/>
+    </linearGradient>
+    <linearGradient id="g_stone_btn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#B3B0A8"/>
+      <stop offset="100%" stop-color="#87847D"/>
+    </linearGradient>
+
+    <!-- Crisp Arrow Markers -->
+    <marker id="arr_dark" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#454B54"/>
+    </marker>
+    <marker id="arr_stone" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#9D9A93"/>
+    </marker>
+    <marker id="arr_sage" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#5E9A78"/>
+    </marker>
+    <marker id="arr_blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#6B8BB8"/>
+    </marker>
+    <marker id="arr_ochre" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#C68D4E"/>
+    </marker>
+    <marker id="arr_coral" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#C46363"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1640" height="668" rx="0" ry="0" fill="#FFFFFF" stroke="none" stroke-width="1.4"/>
+  <rect x="20" y="22" width="386" height="578" rx="16" ry="16" fill="#FCFBF9" stroke="#D2D5DC" stroke-width="1.45" stroke-dasharray="7,5"/>
+  <text x="213.0" y="51" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14.2" font-weight="800" fill="#3A5A85" text-anchor="middle">Stage 1: Wide Retrieval &amp; Verification</text>
+  <line x1="48" y1="63" x2="378" y2="63" stroke="#E8EAEF" stroke-width="1.2" stroke-linecap="round"/>
+  <rect x="434" y="22" width="366" height="578" rx="16" ry="16" fill="#FCFBF9" stroke="#D2D5DC" stroke-width="1.45" stroke-dasharray="7,5"/>
+  <text x="617.0" y="51" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14.2" font-weight="800" fill="#855320" text-anchor="middle">Stage 2: Clustering &amp; Abduction</text>
+  <line x1="462" y1="63" x2="772" y2="63" stroke="#E8EAEF" stroke-width="1.2" stroke-linecap="round"/>
+  <rect x="828" y="22" width="412" height="578" rx="16" ry="16" fill="#FCFBF9" stroke="#D2D5DC" stroke-width="1.45" stroke-dasharray="7,5"/>
+  <text x="1034.0" y="51" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14.2" font-weight="800" fill="#855320" text-anchor="middle">Stage 3: Residual-Aware MDL Tree</text>
+  <line x1="856" y1="63" x2="1212" y2="63" stroke="#E8EAEF" stroke-width="1.2" stroke-linecap="round"/>
+  <rect x="1268" y="22" width="352" height="578" rx="16" ry="16" fill="#FCFBF9" stroke="#D2D5DC" stroke-width="1.45" stroke-dasharray="7,5"/>
+  <text x="1444.0" y="51" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="14.2" font-weight="800" fill="#2D5F44" text-anchor="middle">Stage 4: Budgeted Generation</text>
+  <line x1="1296" y1="63" x2="1592" y2="63" stroke="#E8EAEF" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M 50 80 L 276 80 Q 288 80 288 92 L 288 142 Q 288 154 276 154 L 74 154 L 58 166 L 62 154 L 50 154 Q 38 154 38 142 L 38 92 Q 38 80 50 80 Z" fill="url(#g_blue_card)" stroke="#6B8BB8" stroke-width="1.5" filter="url(#sh_card)"/>
+  <line x1="52" y1="81.5" x2="274" y2="81.5" stroke="#FFFFFF" stroke-width="1.1" stroke-linecap="round"/>
+  <g transform="translate(61,104) scale(0.95)" filter="url(#sh_tiny)">
+  <path d="M -6.5 -7 C -11.5 -7 -11.5 -0.5 -5.5 -0.5" fill="none" stroke="#A97B22" stroke-width="1.6"/>
+  <path d="M 6.5 -7 C 11.5 -7 11.5 -0.5 5.5 -0.5" fill="none" stroke="#A97B22" stroke-width="1.6"/>
+  <path d="M -7 -9 L 7 -9 L 5.2 1.5 C 4.5 5 -4.5 5 -5.2 1.5 Z" fill="url(#g_gold)" stroke="#A97B22" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M -3.5 -7 L -2.5 1" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.75"/>
+  <line x1="0" y1="4.2" x2="0" y2="8.5" stroke="#A97B22" stroke-width="2.0"/>
+  <rect x="-6" y="8" width="12" height="3.5" rx="1.2" fill="url(#g_ochre_btn)" stroke="#855320" stroke-width="1.1"/>
+  </g>
+  <text x="79" y="102" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.4" font-weight="700" fill="#26292E" text-anchor="start">“When did the 2022 World</text>
+  <text x="79" y="117" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.4" font-weight="700" fill="#26292E" text-anchor="start">  Cup qualifiers start?”</text>
+  <rect x="50" y="126" width="120" height="20" rx="5" ry="5" fill="url(#g_paper)" stroke="#9BB5D6" stroke-width="1.15"/>
+  <line x1="55" y1="127.2" x2="165" y2="127.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="110.0" y="139.325" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" font-weight="700" fill="#3A5A85" text-anchor="middle">B: 2022, qualifiers</text>
+  <rect x="176" y="126" width="100" height="20" rx="5" ry="5" fill="url(#g_ochre_card)" stroke="#C68D4E" stroke-width="1.15"/>
+  <line x1="181" y1="127.2" x2="271" y2="127.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="226.0" y="139.325" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" font-weight="700" fill="#855320" text-anchor="middle">U: confed?</text>
+  <text x="50" y="73" font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-size="11.5" font-weight="normal" fill="#3A5A85" text-anchor="start"><tspan font-style="italic">Q</tspan> = (<tspan font-style="italic">E</tspan>, <tspan font-style="italic">R</tspan>, <tspan font-style="italic">B</tspan>, <tspan font-style="italic">U</tspan>)</text>
+  <g transform="translate(354,116) scale(1.08)" filter="url(#sh_icon)">
+  <path d="M -17 -13 L -17 13 C -17 18.5 17 18.5 17 13 L 17 -13 Z" fill="url(#g_db_body)" stroke="#3A5A85" stroke-width="1.4"/>
+  <path d="M -17 -3.5 C -17 2 17 2 17 -3.5" fill="none" stroke="#3A5A85" stroke-width="1.2" opacity="0.7"/>
+  <path d="M -17 5 C -17 10.5 17 10.5 17 5" fill="none" stroke="#3A5A85" stroke-width="1.2" opacity="0.7"/>
+  <ellipse cx="0" cy="-13" rx="17" ry="6" fill="url(#g_db_top)" stroke="#3A5A85" stroke-width="1.4"/>
+  <ellipse cx="-3" cy="-14.2" rx="8" ry="2.2" fill="#FFFFFF" opacity="0.45"/>
+  <line x1="16.5" y1="13.5" x2="24" y2="21" stroke="#454B54" stroke-width="4.0" stroke-linecap="round"/>
+  <line x1="16.5" y1="13.5" x2="23.5" y2="20.5" stroke="#8C95A2" stroke-width="1.2" stroke-linecap="round"/>
+  <circle cx="11" cy="8" r="9.5" fill="url(#g_lens)" stroke="#454B54" stroke-width="2.0"/>
+  <circle cx="11" cy="8" r="7.2" fill="none" stroke="#FFFFFF" stroke-width="0.9" opacity="0.7"/>
+  <path d="M 6.5 4.8 A 5.5 5.5 0 0 1 13.5 3.6" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+  </g>
+  <text x="354" y="152" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#3A5A85" text-anchor="middle">Dense Top-M</text>
+  <text x="354" y="167" font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-size="10.5" font-weight="normal" fill="#7A808A" text-anchor="middle"><tspan font-style="italic">E</tspan><tspan dy="2" font-size="8.5">cand</tspan><tspan dy="-2"> (M=20)</tspan></text>
+  <line x1="290" y1="116" x2="327" y2="116" stroke="#454B54" stroke-width="2.1" stroke-linecap="round" marker-end="url(#arr_dark)"/>
+  <path d="M 354 170 Q 354 212 298 220" fill="none" stroke="#454B54" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr_dark)"/>
+  <path d="M 114 168 Q 114 210 134 220" fill="none" stroke="#6B8BB8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4,3" marker-end="url(#arr_blue)"/>
+  <rect x="136" y="194" width="158" height="54" rx="12" ry="12" fill="url(#g_sage_card)" stroke="#5E9A78" stroke-width="1.55" filter="url(#sh_card)"/>
+  <line x1="148" y1="195.4" x2="282" y2="195.4" stroke="#FFFFFF" stroke-width="1.1" stroke-linecap="round"/>
+  <g transform="translate(168,223) scale(0.7)" filter="url(#sh_icon)">
+  <line x1="0" y1="-14" x2="0" y2="-21" stroke="#5A616B" stroke-width="2.0" stroke-linecap="round"/>
+  <circle cx="0" cy="-23" r="3.2" fill="url(#g_sage_btn)" stroke="#454B54" stroke-width="1.2"/>
+  <circle cx="-1" cy="-24" r="1.0" fill="#FFFFFF" opacity="0.85"/>
+  <rect x="-22" y="-7" width="5" height="12" rx="2.5" fill="url(#g_sage_btn)" stroke="#454B54" stroke-width="1.2"/>
+  <rect x="17" y="-7" width="5" height="12" rx="2.5" fill="url(#g_sage_btn)" stroke="#454B54" stroke-width="1.2"/>
+  <rect x="-18" y="-15" width="36" height="28" rx="8.5" fill="url(#g_ceramic)" stroke="#4A5058" stroke-width="1.5"/>
+  <path d="M -12 -12.5 L 12 -12.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/>
+  <rect x="-13" y="-9.5" width="26" height="15" rx="5" fill="url(#g_visor)" stroke="#333840" stroke-width="1.2"/>
+  <path d="M -10 -7.5 L -2 -7.5 L -8 2.5 L -11 2.5 Z" fill="#FFFFFF" opacity="0.16"/>
+  <circle cx="-5.5" cy="-2" r="2.9" fill="#7FD1A7"/>
+  <circle cx="-6.3" cy="-2.8" r="1.0" fill="#FFFFFF" opacity="0.9"/>
+  <circle cx="5.5" cy="-2" r="2.9" fill="#7FD1A7"/>
+  <circle cx="4.7" cy="-2.8" r="1.0" fill="#FFFFFF" opacity="0.9"/>
+  <line x1="-4.5" y1="9.2" x2="4.5" y2="9.2" stroke="#7A808A" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(206,221) scale(0.86)" filter="url(#sh_icon)">
+  <path d="M 0 -15 L 13 -10 L 13 2 C 13 9.5 6.5 14 0 16.5 C -6.5 14 -13 9.5 -13 2 L -13 -10 Z" fill="url(#g_sage_card)" stroke="#2D5F44" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M 0 -15 L 13 -10 L 13 2 C 13 9.5 6.5 14 0 16.5 Z" fill="#5E9A78" opacity="0.14"/>
+  <path d="M -10.5 -8.5 L 0 -12.5 L 10.5 -8.5" fill="none" stroke="#FFFFFF" stroke-width="1.3" opacity="0.85"/>
+  <path d="M -5 1 L -1.2 5.2 L 6 -3.5" fill="none" stroke="#2D5F44" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="226" y="217" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="800" fill="#2D5F44" text-anchor="start">Gate A</text>
+  <text x="226" y="231" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="600" fill="#525760" text-anchor="start">Grounding</text>
+  <text x="226" y="242" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="600" fill="#525760" text-anchor="start">&amp; Semantic</text>
+  <text x="215" y="262" font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-size="11" font-weight="normal" fill="#7A808A" text-anchor="middle"><tspan font-style="italic">u</tspan><tspan dy="2" font-size="8.5" font-style="italic">i</tspan><tspan dy="-2"> = (pid, </tspan><tspan font-style="italic">a</tspan>, <tspan font-style="italic">t</tspan>, <tspan font-style="italic">s</tspan>, &#x2113;)</text>
+  <path d="M 170 268 L 170 294" fill="none" stroke="#5E9A78" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr_sage)"/>
+  <path d="M 294 238 C 356 244 358 318 358 436" fill="none" stroke="#C46363" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4,3" marker-end="url(#arr_coral)"/>
+  <rect x="36" y="300" width="256" height="278" rx="13" ry="13" fill="#FFFFFF" stroke="#5E9A78" stroke-width="1.4" filter="url(#sh_soft)"/>
+  <rect x="48" y="289" width="114" height="22" rx="11" ry="11" fill="url(#g_sage_card)" stroke="#5E9A78" stroke-width="1.15" filter="url(#sh_tiny)"/>
+  <line x1="59" y1="290.2" x2="151" y2="290.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="105.0" y="303.605" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.3" font-weight="700" fill="#2D5F44" text-anchor="middle">✓ Valid Claims</text>
+  <g filter="url(#sh_doc)">
+  <path d="M 71.5 327.5 L 102.5 327.5 L 111.5 336.5 L 111.5 375.5 L 71.5 375.5 Z" fill="url(#g_ochre_paper)" stroke="#C68D4E" stroke-width="1.15" stroke-linejoin="round" opacity="0.84"/>
+  <path d="M 67.0 331.0 L 98.0 331.0 L 107.0 340.0 L 107.0 379.0 L 67.0 379.0 Z" fill="url(#g_ochre_paper)" stroke="#C68D4E" stroke-width="1.15" stroke-linejoin="round" opacity="0.88"/>
+  <path d="M 62.5 334.5 L 93.5 334.5 L 102.5 343.5 L 102.5 382.5 L 62.5 382.5 Z" fill="url(#g_ochre_paper)" stroke="#C68D4E" stroke-width="1.15" stroke-linejoin="round" opacity="0.9199999999999999"/>
+  <path d="M 58 338 L 89 338 L 98 347 L 98 386 L 58 386 Z" fill="url(#g_ochre_paper)" stroke="#C68D4E" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="89,347 98,347 98,350.5 87.5,348.5" fill="#000000" opacity="0.08"/>
+  <polygon points="89,338 89,347 98,347" fill="#FFFFFF" stroke="#C68D4E" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="64" y="348" width="23" height="3.2" rx="1.5" fill="#C68D4E" opacity="0.55"/>
+  <line x1="64" y1="356" x2="91" y2="356" stroke="#DDB482" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="64" y1="362.5" x2="85" y2="362.5" stroke="#DDB482" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="64" y1="369" x2="91" y2="369" stroke="#DDB482" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="64" y1="375" x2="85" y2="375" stroke="#DDB482" stroke-width="2.1" stroke-linecap="round"/>
+  <circle cx="97" cy="340" r="9.2" fill="url(#g_ochre_btn)" stroke="#FFFFFF" stroke-width="1.7"/>
+  <path d="M 92.5 335.5 A 6 6 0 0 1 101 335.5" fill="none" stroke="#FFFFFF" stroke-width="1.1" opacity="0.65"/>
+  <text x="97" y="343.6" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" font-weight="800" fill="#FFFFFF" text-anchor="middle">×5</text>
+  </g>
+  <text x="84" y="405" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="700" fill="#26292E" text-anchor="middle">AFC · Jun '19</text>
+  <text x="84" y="419" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="600" fill="#855320" text-anchor="middle">[P1–P5] Echoed</text>
+  <g filter="url(#sh_doc)">
+  <path d="M 198 338 L 229 338 L 238 347 L 238 386 L 198 386 Z" fill="url(#g_blue_paper)" stroke="#6B8BB8" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="229,347 238,347 238,350.5 227.5,348.5" fill="#000000" opacity="0.08"/>
+  <polygon points="229,338 229,347 238,347" fill="#FFFFFF" stroke="#6B8BB8" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="204" y="348" width="23" height="3.2" rx="1.5" fill="#6B8BB8" opacity="0.55"/>
+  <line x1="204" y1="356" x2="231" y2="356" stroke="#9BB5D6" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="204" y1="362.5" x2="225" y2="362.5" stroke="#9BB5D6" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="204" y1="369" x2="231" y2="369" stroke="#9BB5D6" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="204" y1="375" x2="225" y2="375" stroke="#9BB5D6" stroke-width="2.1" stroke-linecap="round"/>
+  <circle cx="237" cy="340" r="9.2" fill="url(#g_sage_btn)" stroke="#FFFFFF" stroke-width="1.7"/>
+  <path d="M 232.5 335.5 A 6 6 0 0 1 241 335.5" fill="none" stroke="#FFFFFF" stroke-width="1.1" opacity="0.65"/>
+  <text x="237" y="343.6" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" font-weight="800" fill="#FFFFFF" text-anchor="middle">✓</text>
+  </g>
+  <text x="218" y="405" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="700" fill="#26292E" text-anchor="middle">CONM. · Oct '20</text>
+  <text x="218" y="419" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="600" fill="#3A5A85" text-anchor="middle">[P9] Minority</text>
+  <g filter="url(#sh_doc)">
+  <path d="M 64 458 L 95 458 L 104 467 L 104 506 L 64 506 Z" fill="url(#g_blue_paper)" stroke="#6B8BB8" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="95,467 104,467 104,470.5 93.5,468.5" fill="#000000" opacity="0.08"/>
+  <polygon points="95,458 95,467 104,467" fill="#FFFFFF" stroke="#6B8BB8" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="70" y="468" width="23" height="3.2" rx="1.5" fill="#6B8BB8" opacity="0.55"/>
+  <line x1="70" y1="476" x2="97" y2="476" stroke="#9BB5D6" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="70" y1="482.5" x2="91" y2="482.5" stroke="#9BB5D6" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="70" y1="489" x2="97" y2="489" stroke="#9BB5D6" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="70" y1="495" x2="91" y2="495" stroke="#9BB5D6" stroke-width="2.1" stroke-linecap="round"/>
+  <circle cx="103" cy="460" r="9.2" fill="url(#g_sage_btn)" stroke="#FFFFFF" stroke-width="1.7"/>
+  <path d="M 98.5 455.5 A 6 6 0 0 1 107 455.5" fill="none" stroke="#FFFFFF" stroke-width="1.1" opacity="0.65"/>
+  <text x="103" y="463.6" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" font-weight="800" fill="#FFFFFF" text-anchor="middle">✓</text>
+  </g>
+  <text x="84" y="525" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="700" fill="#26292E" text-anchor="middle">UEFA · Mar '21</text>
+  <text x="84" y="539" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="600" fill="#3A5A85" text-anchor="middle">[P14] Minority</text>
+  <g filter="url(#sh_doc)">
+  <path d="M 198 458 L 229 458 L 238 467 L 238 506 L 198 506 Z" fill="url(#g_stone_paper)" stroke="#9D9A93" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="229,467 238,467 238,470.5 227.5,468.5" fill="#000000" opacity="0.08"/>
+  <polygon points="229,458 229,467 238,467" fill="#FFFFFF" stroke="#9D9A93" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="204" y="468" width="23" height="3.2" rx="1.5" fill="#9D9A93" opacity="0.55"/>
+  <line x1="204" y1="476" x2="231" y2="476" stroke="#C2BFB8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="204" y1="482.5" x2="225" y2="482.5" stroke="#C2BFB8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="204" y1="489" x2="231" y2="489" stroke="#C2BFB8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="204" y1="495" x2="225" y2="495" stroke="#C2BFB8" stroke-width="2.1" stroke-linecap="round"/>
+  <circle cx="237" cy="460" r="9.2" fill="url(#g_stone_btn)" stroke="#FFFFFF" stroke-width="1.7"/>
+  <path d="M 232.5 455.5 A 6 6 0 0 1 241 455.5" fill="none" stroke="#FFFFFF" stroke-width="1.1" opacity="0.65"/>
+  <text x="237" y="463.6" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" font-weight="800" fill="#FFFFFF" text-anchor="middle">∅</text>
+  </g>
+  <text x="218" y="525" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="700" fill="#54524D" text-anchor="middle">mid-2019</text>
+  <text x="218" y="539" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="600" fill="#7A808A" text-anchor="middle">[P12] No scope ℓ</text>
+  <text x="358" y="456" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="800" fill="#8C3636" text-anchor="middle">Pruned</text>
+  <g filter="url(#sh_doc)">
+  <path d="M 340 468 L 365 468 L 374 477 L 374 508 L 340 508 Z" fill="url(#g_coral_paper)" stroke="#C46363" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="365,477 374,477 374,480.5 363.5,478.5" fill="#000000" opacity="0.08"/>
+  <polygon points="365,468 365,477 374,477" fill="#FFFFFF" stroke="#C46363" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="346" y="478" width="17" height="3.2" rx="1.5" fill="#C46363" opacity="0.55"/>
+  <line x1="346" y1="486" x2="367" y2="486" stroke="#DC9C9C" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="346" y1="492.5" x2="361" y2="492.5" stroke="#DC9C9C" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="346" y1="499" x2="367" y2="499" stroke="#DC9C9C" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="337" y1="510" x2="377" y2="466" stroke="#C46363" stroke-width="3.0" stroke-linecap="round"/>
+  <line x1="337" y1="466" x2="377" y2="510" stroke="#C46363" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+  <text x="357" y="523" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#8C3636" text-anchor="middle">Finals '22</text>
+  <g filter="url(#sh_doc)">
+  <path d="M 340 535 L 365 535 L 374 544 L 374 575 L 340 575 Z" fill="url(#g_coral_paper)" stroke="#C46363" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="365,544 374,544 374,547.5 363.5,545.5" fill="#000000" opacity="0.08"/>
+  <polygon points="365,535 365,544 374,544" fill="#FFFFFF" stroke="#C46363" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="346" y="545" width="17" height="3.2" rx="1.5" fill="#C46363" opacity="0.55"/>
+  <line x1="346" y1="553" x2="367" y2="553" stroke="#DC9C9C" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="346" y1="559.5" x2="361" y2="559.5" stroke="#DC9C9C" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="346" y1="566" x2="367" y2="566" stroke="#DC9C9C" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="337" y1="577" x2="377" y2="533" stroke="#C46363" stroke-width="3.0" stroke-linecap="round"/>
+  <line x1="337" y1="533" x2="377" y2="577" stroke="#C46363" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+  <text x="357" y="588" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#8C3636" text-anchor="middle">2018 Qual.</text>
+  <line x1="406" y1="338" x2="430" y2="338" stroke="#454B54" stroke-width="2.6" stroke-linecap="round" marker-end="url(#arr_dark)"/>
+  <text x="617" y="86" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#26292E" text-anchor="middle">Answer Clustering &amp; Log Smoothing</text>
+  <text x="617" y="105" font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-size="11.5" font-weight="normal" fill="#855320" text-anchor="middle"><tspan font-style="italic">W</tspan><tspan dy="2.5" font-size="8.5" font-style="italic">y</tspan><tspan dy="-2.5"> = log</tspan><tspan dy="2.5" font-size="8.5">2</tspan><tspan dy="-2.5">(1 + </tspan><tspan font-style="italic">V</tspan><tspan dy="2.5" font-size="8.5" font-style="italic">y</tspan><tspan dy="-2.5">)   (damps echoes)</tspan></text>
+  <line x1="458" y1="220" x2="584" y2="220" stroke="#9D9A93" stroke-width="1.5" stroke-linecap="round"/>
+  <rect x="468" y="134" width="28" height="86" rx="5" ry="5" fill="url(#g_coral_bar)" stroke="#C46363" stroke-width="1.3" filter="url(#sh_tiny)"/>
+  <text x="482" y="129" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="800" fill="#8C3636" text-anchor="middle">5×</text>
+  <text x="482" y="234" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#26292E" text-anchor="middle">Y₁</text>
+  <rect x="508" y="194" width="24" height="26" rx="5" ry="5" fill="url(#g_blue_bar)" stroke="#6B8BB8" stroke-width="1.25" filter="url(#sh_tiny)"/>
+  <text x="520" y="234" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#26292E" text-anchor="middle">Y₂</text>
+  <rect x="544" y="194" width="24" height="26" rx="5" ry="5" fill="url(#g_blue_bar)" stroke="#6B8BB8" stroke-width="1.25" filter="url(#sh_tiny)"/>
+  <text x="556" y="234" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#26292E" text-anchor="middle">Y₃</text>
+  <text x="520" y="250" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" font-weight="600" fill="#7A808A" text-anchor="middle">Raw Mass <tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-style="italic">V</tspan><tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" dy="2" font-size="8" font-style="italic">y</tspan></text>
+  <path d="M 590 178 L 640 178" fill="none" stroke="#C68D4E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr_ochre)"/>
+  <rect x="592" y="151" width="44" height="21" rx="10.5" ry="10.5" fill="url(#g_ochre_card)" stroke="#C68D4E" stroke-width="1.15" filter="url(#sh_tiny)"/>
+  <line x1="602.5" y1="152.2" x2="625.5" y2="152.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="614.0" y="165.14" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="700" fill="#855320" text-anchor="middle">log₂</text>
+  <line x1="650" y1="220" x2="776" y2="220" stroke="#9D9A93" stroke-width="1.5" stroke-linecap="round"/>
+  <rect x="660" y="170" width="28" height="50" rx="5" ry="5" fill="url(#g_ochre_bar)" stroke="#C68D4E" stroke-width="1.35" filter="url(#sh_tiny)"/>
+  <text x="674" y="164" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9" font-weight="700" fill="#855320" text-anchor="middle">damped</text>
+  <text x="674" y="234" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#26292E" text-anchor="middle">Y₁</text>
+  <rect x="700" y="188" width="24" height="32" rx="5" ry="5" fill="url(#g_sage_bar)" stroke="#5E9A78" stroke-width="1.3" filter="url(#sh_tiny)"/>
+  <text x="712" y="234" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#26292E" text-anchor="middle">Y₂</text>
+  <rect x="736" y="188" width="24" height="32" rx="5" ry="5" fill="url(#g_sage_bar)" stroke="#5E9A78" stroke-width="1.3" filter="url(#sh_tiny)"/>
+  <text x="748" y="234" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#26292E" text-anchor="middle">Y₃</text>
+  <text x="712" y="250" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" font-weight="700" fill="#2D5F44" text-anchor="middle">Smoothed <tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-style="italic">W</tspan><tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" dy="2" font-size="8" font-style="italic">y</tspan></text>
+  <line x1="617" y1="262" x2="617" y2="294" stroke="#454B54" stroke-width="2.1" stroke-linecap="round" marker-end="url(#arr_dark)"/>
+  <rect x="454" y="314" width="90" height="26" rx="13" ry="13" fill="url(#g_ochre_card)" stroke="#C68D4E" stroke-width="1.15" filter="url(#sh_tiny)"/>
+  <line x1="467" y1="315.2" x2="531" y2="315.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="499.0" y="330.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#855320" text-anchor="middle">Y₁: Jun '19</text>
+  <rect x="690" y="314" width="90" height="26" rx="13" ry="13" fill="url(#g_blue_card)" stroke="#6B8BB8" stroke-width="1.15" filter="url(#sh_tiny)"/>
+  <line x1="703" y1="315.2" x2="767" y2="315.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="735.0" y="330.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#3A5A85" text-anchor="middle">Y₂: Oct '20</text>
+  <rect x="454" y="360" width="90" height="26" rx="13" ry="13" fill="url(#g_blue_card)" stroke="#6B8BB8" stroke-width="1.15" filter="url(#sh_tiny)"/>
+  <line x1="467" y1="361.2" x2="531" y2="361.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="499.0" y="376.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#3A5A85" text-anchor="middle">Y₃: Mar '21</text>
+  <line x1="546" y1="328" x2="584" y2="340" stroke="#C68D4E" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="3,2.5"/>
+  <line x1="688" y1="328" x2="650" y2="340" stroke="#C68D4E" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="3,2.5"/>
+  <line x1="546" y1="370" x2="584" y2="356" stroke="#C68D4E" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="3,2.5"/>
+  <circle cx="617" cy="346" r="33" fill="url(#g_ochre_card)" stroke="#C68D4E" stroke-width="1.6" filter="url(#sh_card)"/>
+  <g transform="translate(617,349) scale(0.8)" filter="url(#sh_icon)">
+  <line x1="0" y1="-14" x2="0" y2="-21" stroke="#5A616B" stroke-width="2.0" stroke-linecap="round"/>
+  <circle cx="0" cy="-23" r="3.2" fill="url(#g_ochre_btn)" stroke="#454B54" stroke-width="1.2"/>
+  <circle cx="-1" cy="-24" r="1.0" fill="#FFFFFF" opacity="0.85"/>
+  <rect x="-22" y="-7" width="5" height="12" rx="2.5" fill="url(#g_ochre_btn)" stroke="#454B54" stroke-width="1.2"/>
+  <rect x="17" y="-7" width="5" height="12" rx="2.5" fill="url(#g_ochre_btn)" stroke="#454B54" stroke-width="1.2"/>
+  <rect x="-18" y="-15" width="36" height="28" rx="8.5" fill="url(#g_ceramic)" stroke="#4A5058" stroke-width="1.5"/>
+  <path d="M -12 -12.5 L 12 -12.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/>
+  <rect x="-13" y="-9.5" width="26" height="15" rx="5" fill="url(#g_visor)" stroke="#333840" stroke-width="1.2"/>
+  <path d="M -10 -7.5 L -2 -7.5 L -8 2.5 L -11 2.5 Z" fill="#FFFFFF" opacity="0.16"/>
+  <circle cx="-5.5" cy="-2" r="2.9" fill="#F0B866"/>
+  <circle cx="-6.3" cy="-2.8" r="1.0" fill="#FFFFFF" opacity="0.9"/>
+  <circle cx="5.5" cy="-2" r="2.9" fill="#F0B866"/>
+  <circle cx="4.7" cy="-2.8" r="1.0" fill="#FFFFFF" opacity="0.9"/>
+  <line x1="-4.5" y1="9.2" x2="4.5" y2="9.2" stroke="#7A808A" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+  <text x="617" y="394" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#26292E" text-anchor="middle">Contrastive Abduction (1 Call)</text>
+  <path d="M 592 402 Q 562 428 562 450" fill="none" stroke="#5E9A78" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr_sage)"/>
+  <rect x="452" y="454" width="224" height="124" rx="12" ry="12" fill="url(#g_sage_card)" stroke="#5E9A78" stroke-width="1.55" filter="url(#sh_card)"/>
+  <line x1="464" y1="455.5" x2="664" y2="455.5" stroke="#FFFFFF" stroke-width="1.1" stroke-linecap="round"/>
+  <g transform="translate(476,476) scale(0.72)" filter="url(#sh_icon)">
+  <path d="M 0 -15 L 13 -10 L 13 2 C 13 9.5 6.5 14 0 16.5 C -6.5 14 -13 9.5 -13 2 L -13 -10 Z" fill="url(#g_sage_card)" stroke="#2D5F44" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M 0 -15 L 13 -10 L 13 2 C 13 9.5 6.5 14 0 16.5 Z" fill="#5E9A78" opacity="0.14"/>
+  <path d="M -10.5 -8.5 L 0 -12.5 L 10.5 -8.5" fill="none" stroke="#FFFFFF" stroke-width="1.3" opacity="0.85"/>
+  <path d="M -5 1 L -1.2 5.2 L 6 -3.5" fill="none" stroke="#2D5F44" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="494" y="480" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.4" font-weight="800" fill="#2D5F44" text-anchor="start">Gate B · Conditional</text>
+  <text x="662" y="480" font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-size="11" font-weight="normal" fill="#2D5F44" text-anchor="end"><tspan font-style="italic">c</tspan>=(<tspan font-style="italic">d</tspan>,<tspan font-style="italic">v</tspan>)</text>
+  <rect x="462" y="497" width="62" height="24" rx="6" ry="6" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.15" filter="url(#sh_tiny)"/>
+  <line x1="468" y1="498.2" x2="518" y2="498.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="493.0" y="512.465" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.9" font-weight="700" fill="#2D5F44" text-anchor="middle">c₁: AFC</text>
+  <rect x="530" y="497" width="72" height="24" rx="6" ry="6" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.15" filter="url(#sh_tiny)"/>
+  <line x1="536" y1="498.2" x2="596" y2="498.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="566.0" y="512.465" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.9" font-weight="700" fill="#2D5F44" text-anchor="middle">c₂: CONM.</text>
+  <rect x="608" y="497" width="60" height="24" rx="6" ry="6" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.15" filter="url(#sh_tiny)"/>
+  <line x1="614" y1="498.2" x2="662" y2="498.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="638.0" y="512.465" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.9" font-weight="700" fill="#2D5F44" text-anchor="middle">c₃: UEFA</text>
+  <text x="564" y="543" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#525760" text-anchor="middle">Distinct &amp; grounded in U</text>
+  <text x="564" y="560" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.3" font-weight="normal" fill="#7A808A" text-anchor="middle">Merges synonyms (first ≡ inaugural)</text>
+  <path d="M 652 402 Q 738 428 738 460" fill="none" stroke="#C46363" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4,3" marker-end="url(#arr_coral)"/>
+  <rect x="688" y="464" width="100" height="114" rx="11" ry="11" fill="url(#g_coral_card)" stroke="#C46363" stroke-width="1.4" filter="url(#sh_card)"/>
+  <line x1="699" y1="465.5" x2="777" y2="465.5" stroke="#FFFFFF" stroke-width="1.0" stroke-linecap="round"/>
+  <g transform="translate(738,491) scale(0.95)" filter="url(#sh_tiny)">
+  <path d="M 0 -11 L 11 9 L -11 9 Z" fill="url(#g_coral_card)" stroke="#8C3636" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M 0 -7.5 L -7.5 6.8" stroke="#FFFFFF" stroke-width="1.1" opacity="0.65"/>
+  <line x1="0" y1="-4.2" x2="0" y2="2.2" stroke="#8C3636" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="0" cy="5.5" r="1.4" fill="#8C3636"/>
+  </g>
+  <text x="738" y="517" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="800" fill="#8C3636" text-anchor="middle">Same-Scope</text>
+  <text x="738" y="531" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="800" fill="#8C3636" text-anchor="middle">Conflict</text>
+  <rect x="700" y="544" width="76" height="22" rx="5" ry="5" fill="url(#g_paper)" stroke="#C46363" stroke-width="1.15"/>
+  <line x1="705" y1="545.2" x2="771" y2="545.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="738.0" y="558.29" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.4" font-weight="700" fill="#8C3636" text-anchor="middle">✗ No Split</text>
+  <line x1="800" y1="338" x2="824" y2="338" stroke="#454B54" stroke-width="2.6" stroke-linecap="round" marker-end="url(#arr_dark)"/>
+  <rect x="866" y="74" width="336" height="44" rx="11" ry="11" fill="url(#g_ochre_card)" stroke="#C68D4E" stroke-width="1.45" filter="url(#sh_card)"/>
+  <line x1="878" y1="75.5" x2="1190" y2="75.5" stroke="#FFFFFF" stroke-width="1.1" stroke-linecap="round"/>
+  <text x="1034" y="101" font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-size="14" font-weight="700" fill="#855320" text-anchor="middle">&#x0394;<tspan font-style="italic">L</tspan>(<tspan font-style="italic">S</tspan>) = &#x0394;<tspan font-style="italic">L</tspan><tspan dy="2.5" font-size="9">data</tspan><tspan dy="-2.5">(</tspan><tspan font-style="italic">S</tspan>) &#x2212; &#x03BB;<tspan font-style="italic">L</tspan><tspan dy="2.5" font-size="9">model</tspan><tspan dy="-2.5">(</tspan><tspan font-style="italic">S</tspan>)</text>
+  <rect x="940" y="146" width="188" height="56" rx="12" ry="12" fill="url(#g_paper)" stroke="#C68D4E" stroke-width="1.6" filter="url(#sh_card)"/>
+  <line x1="952" y1="147.5" x2="1116" y2="147.5" stroke="#FFFFFF" stroke-width="1.0" stroke-linecap="round"/>
+  <text x="1034" y="166" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="800" fill="#26292E" text-anchor="middle">Root Node m</text>
+  <circle cx="970" cy="186" r="5.8" fill="url(#g_ochre_btn)" stroke="#855320" stroke-width="1.15"/>
+  <circle cx="968.144" cy="184.144" r="1.624" fill="#FFFFFF" opacity="0.85"/>
+  <circle cx="986" cy="186" r="5.8" fill="url(#g_ochre_btn)" stroke="#855320" stroke-width="1.15"/>
+  <circle cx="984.144" cy="184.144" r="1.624" fill="#FFFFFF" opacity="0.85"/>
+  <circle cx="1002" cy="186" r="5.8" fill="url(#g_ochre_btn)" stroke="#855320" stroke-width="1.15"/>
+  <circle cx="1000.144" cy="184.144" r="1.624" fill="#FFFFFF" opacity="0.85"/>
+  <circle cx="1022" cy="186" r="5.8" fill="url(#g_blue_btn)" stroke="#3A5A85" stroke-width="1.15"/>
+  <circle cx="1020.144" cy="184.144" r="1.624" fill="#FFFFFF" opacity="0.85"/>
+  <circle cx="1042" cy="186" r="5.8" fill="url(#g_blue_btn)" stroke="#3A5A85" stroke-width="1.15"/>
+  <circle cx="1040.144" cy="184.144" r="1.624" fill="#FFFFFF" opacity="0.85"/>
+  <circle cx="1062" cy="186" r="5.8" fill="url(#g_stone_btn)" stroke="#54524D" stroke-width="1.15"/>
+  <circle cx="1060.144" cy="184.144" r="1.624" fill="#FFFFFF" opacity="0.85"/>
+  <text x="1100" y="190" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" fill="#855320" text-anchor="middle">High <tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-style="italic">H</tspan></text>
+  <line x1="1034" y1="202" x2="1034" y2="226" stroke="#C68D4E" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="968" y="226" width="132" height="30" rx="15" ry="15" fill="url(#g_ochre_card)" stroke="#C68D4E" stroke-width="1.15" filter="url(#sh_tiny)"/>
+  <line x1="983" y1="227.2" x2="1085" y2="227.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1034.0" y="245.025" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#855320" text-anchor="middle">&#x0394;<tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-style="italic">L</tspan>(<tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-style="italic">S</tspan>*) &gt; 0 ?</text>
+  <path d="M 1100 241 Q 1210 241 1210 112 L 1286 112" fill="none" stroke="#9D9A93" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5,3.5" marker-end="url(#arr_stone)"/>
+  <rect x="1146" y="174" width="72" height="21" rx="10.5" ry="10.5" fill="url(#g_stone_card)" stroke="#9D9A93" stroke-width="1.15" filter="url(#sh_tiny)"/>
+  <line x1="1156.5" y1="175.2" x2="1207.5" y2="175.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1182.0" y="187.825" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" font-weight="700" fill="#54524D" text-anchor="middle">No Split</text>
+  <path d="M 1034 256 C 1034 294 888.0 278 888.0 316" fill="none" stroke="#5E9A78" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr_sage)"/>
+  <rect x="842" y="320" width="92" height="186" rx="11" ry="11" fill="url(#g_sage_card)" stroke="#5E9A78" stroke-width="1.45" filter="url(#sh_card)"/>
+  <line x1="852" y1="321.4" x2="924" y2="321.4" stroke="#FFFFFF" stroke-width="1.0" stroke-linecap="round"/>
+  <rect x="848" y="328" width="80" height="22" rx="6" ry="6" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.15"/>
+  <line x1="854" y1="329.2" x2="922" y2="329.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="888.0" y="342.29" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.4" font-weight="700" fill="#2D5F44" text-anchor="middle">c₁: AFC</text>
+  <g filter="url(#sh_doc)">
+  <path d="M 872.0 364 L 895.0 364 L 904.0 373 L 904.0 402 L 872.0 402 Z" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="895.0,373 904.0,373 904.0,376.5 893.5,374.5" fill="#000000" opacity="0.08"/>
+  <polygon points="895.0,364 895.0,373 904.0,373" fill="#FFFFFF" stroke="#5E9A78" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="878.0" y="374" width="15" height="3.2" rx="1.5" fill="#5E9A78" opacity="0.55"/>
+  <line x1="878.0" y1="382" x2="897.0" y2="382" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="878.0" y1="388.5" x2="891.0" y2="388.5" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="878.0" y1="395" x2="897.0" y2="395" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(904.0,365) scale(0.72)" filter="url(#sh_tiny)">
+  <circle cx="0" cy="0" r="12.5" fill="url(#g_paper)" stroke="#A97B22" stroke-width="1.3"/>
+  <circle cx="0" cy="-6.8" r="2.7" fill="url(#g_gold)" stroke="#A97B22" stroke-width="1.5"/>
+  <line x1="0" y1="-4.0" x2="0" y2="7.5" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="-4.8" y1="-1" x2="4.8" y2="-1" stroke="#A97B22" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M -7.5 2.5 C -7 8.8 7 8.8 7.5 2.5" fill="none" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M -9 4.2 L -7.5 1.8 L -5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 9 4.2 L 7.5 1.8 L 5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="888.0" y="422" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="800" fill="#2D5F44" text-anchor="middle">[P1]</text>
+  <text x="888.0" y="440" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#26292E" text-anchor="middle">Jun '19</text>
+  <rect x="852" y="456" width="72" height="26" rx="6" ry="6" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.0"/>
+  <text x="888.0" y="473" font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-size="10.5" font-weight="700" fill="#2D5F44" text-anchor="middle">H = 0</text>
+  <path d="M 1034 256 C 1034 294 988.0 278 988.0 316" fill="none" stroke="#5E9A78" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr_sage)"/>
+  <rect x="942" y="320" width="92" height="186" rx="11" ry="11" fill="url(#g_sage_card)" stroke="#5E9A78" stroke-width="1.45" filter="url(#sh_card)"/>
+  <line x1="952" y1="321.4" x2="1024" y2="321.4" stroke="#FFFFFF" stroke-width="1.0" stroke-linecap="round"/>
+  <rect x="948" y="328" width="80" height="22" rx="6" ry="6" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.15"/>
+  <line x1="954" y1="329.2" x2="1022" y2="329.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="988.0" y="342.29" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.4" font-weight="700" fill="#2D5F44" text-anchor="middle">c₂: CONM.</text>
+  <g filter="url(#sh_doc)">
+  <path d="M 972.0 364 L 995.0 364 L 1004.0 373 L 1004.0 402 L 972.0 402 Z" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="995.0,373 1004.0,373 1004.0,376.5 993.5,374.5" fill="#000000" opacity="0.08"/>
+  <polygon points="995.0,364 995.0,373 1004.0,373" fill="#FFFFFF" stroke="#5E9A78" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="978.0" y="374" width="15" height="3.2" rx="1.5" fill="#5E9A78" opacity="0.55"/>
+  <line x1="978.0" y1="382" x2="997.0" y2="382" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="978.0" y1="388.5" x2="991.0" y2="388.5" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="978.0" y1="395" x2="997.0" y2="395" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(1004.0,365) scale(0.72)" filter="url(#sh_tiny)">
+  <circle cx="0" cy="0" r="12.5" fill="url(#g_paper)" stroke="#A97B22" stroke-width="1.3"/>
+  <circle cx="0" cy="-6.8" r="2.7" fill="url(#g_gold)" stroke="#A97B22" stroke-width="1.5"/>
+  <line x1="0" y1="-4.0" x2="0" y2="7.5" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="-4.8" y1="-1" x2="4.8" y2="-1" stroke="#A97B22" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M -7.5 2.5 C -7 8.8 7 8.8 7.5 2.5" fill="none" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M -9 4.2 L -7.5 1.8 L -5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 9 4.2 L 7.5 1.8 L 5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="988.0" y="422" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="800" fill="#2D5F44" text-anchor="middle">[P9]</text>
+  <text x="988.0" y="440" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#26292E" text-anchor="middle">Oct '20</text>
+  <rect x="952" y="456" width="72" height="26" rx="6" ry="6" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.0"/>
+  <text x="988.0" y="473" font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-size="10.5" font-weight="700" fill="#2D5F44" text-anchor="middle">H = 0</text>
+  <path d="M 1034 256 C 1034 294 1088.0 278 1088.0 316" fill="none" stroke="#5E9A78" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr_sage)"/>
+  <rect x="1042" y="320" width="92" height="186" rx="11" ry="11" fill="url(#g_sage_card)" stroke="#5E9A78" stroke-width="1.45" filter="url(#sh_card)"/>
+  <line x1="1052" y1="321.4" x2="1124" y2="321.4" stroke="#FFFFFF" stroke-width="1.0" stroke-linecap="round"/>
+  <rect x="1048" y="328" width="80" height="22" rx="6" ry="6" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.15"/>
+  <line x1="1054" y1="329.2" x2="1122" y2="329.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1088.0" y="342.29" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.4" font-weight="700" fill="#2D5F44" text-anchor="middle">c₃: UEFA</text>
+  <g filter="url(#sh_doc)">
+  <path d="M 1072.0 364 L 1095.0 364 L 1104.0 373 L 1104.0 402 L 1072.0 402 Z" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="1095.0,373 1104.0,373 1104.0,376.5 1093.5,374.5" fill="#000000" opacity="0.08"/>
+  <polygon points="1095.0,364 1095.0,373 1104.0,373" fill="#FFFFFF" stroke="#5E9A78" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="1078.0" y="374" width="15" height="3.2" rx="1.5" fill="#5E9A78" opacity="0.55"/>
+  <line x1="1078.0" y1="382" x2="1097.0" y2="382" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="1078.0" y1="388.5" x2="1091.0" y2="388.5" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="1078.0" y1="395" x2="1097.0" y2="395" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(1104.0,365) scale(0.72)" filter="url(#sh_tiny)">
+  <circle cx="0" cy="0" r="12.5" fill="url(#g_paper)" stroke="#A97B22" stroke-width="1.3"/>
+  <circle cx="0" cy="-6.8" r="2.7" fill="url(#g_gold)" stroke="#A97B22" stroke-width="1.5"/>
+  <line x1="0" y1="-4.0" x2="0" y2="7.5" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="-4.8" y1="-1" x2="4.8" y2="-1" stroke="#A97B22" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M -7.5 2.5 C -7 8.8 7 8.8 7.5 2.5" fill="none" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M -9 4.2 L -7.5 1.8 L -5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 9 4.2 L 7.5 1.8 L 5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="1088.0" y="422" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="800" fill="#2D5F44" text-anchor="middle">[P14]</text>
+  <text x="1088.0" y="440" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#26292E" text-anchor="middle">Mar '21</text>
+  <rect x="1052" y="456" width="72" height="26" rx="6" ry="6" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.0"/>
+  <text x="1088.0" y="473" font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-size="10.5" font-weight="700" fill="#2D5F44" text-anchor="middle">H = 0</text>
+  <path d="M 1034 256 C 1034 294 1185.0 278 1185.0 316" fill="none" stroke="#9D9A93" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5,3" marker-end="url(#arr_stone)"/>
+  <rect x="1142" y="320" width="86" height="186" rx="11" ry="11" fill="url(#g_stone_card)" stroke="#9D9A93" stroke-width="1.45" stroke-dasharray="5,3" filter="url(#sh_soft)"/>
+  <rect x="1148" y="328" width="74" height="22" rx="6" ry="6" fill="url(#g_paper)" stroke="#9D9A93" stroke-width="1.15"/>
+  <line x1="1154" y1="329.2" x2="1216" y2="329.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1185.0" y="342.29" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.4" font-weight="700" fill="#54524D" text-anchor="middle">Residual U<tspan dy="2.5" font-size="8">&#x22A5;</tspan></text>
+  <g filter="url(#sh_doc)">
+  <path d="M 1169.0 364 L 1192.0 364 L 1201.0 373 L 1201.0 402 L 1169.0 402 Z" fill="url(#g_paper)" stroke="#9D9A93" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="1192.0,373 1201.0,373 1201.0,376.5 1190.5,374.5" fill="#000000" opacity="0.08"/>
+  <polygon points="1192.0,364 1192.0,373 1201.0,373" fill="#FFFFFF" stroke="#9D9A93" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="1175.0" y="374" width="15" height="3.2" rx="1.5" fill="#9D9A93" opacity="0.55"/>
+  <line x1="1175.0" y1="382" x2="1194.0" y2="382" stroke="#C2BFB8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="1175.0" y1="388.5" x2="1188.0" y2="388.5" stroke="#C2BFB8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="1175.0" y1="395" x2="1194.0" y2="395" stroke="#C2BFB8" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <text x="1185.0" y="422" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="800" fill="#54524D" text-anchor="middle">[P12]</text>
+  <text x="1185.0" y="440" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#26292E" text-anchor="middle">mid-'19</text>
+  <rect x="1152" y="456" width="66" height="26" rx="6" ry="6" fill="url(#g_paper)" stroke="#9D9A93" stroke-width="1.0"/>
+  <text x="1185.0" y="473" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#54524D" text-anchor="middle">Pays L<tspan dy="2" font-size="7.5">res</tspan></text>
+  <rect x="842" y="526" width="386" height="54" rx="11" ry="11" fill="#FFFFFF" stroke="#D2D5DC" stroke-width="1.15" filter="url(#sh_soft)"/>
+  <g transform="translate(866,553) scale(0.72)" filter="url(#sh_icon)">
+  <path d="M 0 -15 L 13 -10 L 13 2 C 13 9.5 6.5 14 0 16.5 C -6.5 14 -13 9.5 -13 2 L -13 -10 Z" fill="url(#g_sage_card)" stroke="#2D5F44" stroke-width="1.6" stroke-linejoin="round"/>
+  <path d="M 0 -15 L 13 -10 L 13 2 C 13 9.5 6.5 14 0 16.5 Z" fill="#5E9A78" opacity="0.14"/>
+  <path d="M -10.5 -8.5 L 0 -12.5 L 10.5 -8.5" fill="none" stroke="#FFFFFF" stroke-width="1.3" opacity="0.85"/>
+  <path d="M -5 1 L -1.2 5.2 L 6 -3.5" fill="none" stroke="#2D5F44" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="886" y="548" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="800" fill="#2D5F44" text-anchor="start">Gate C · Condition-Driven Attribution</text>
+  <text x="886" y="567" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.2" font-weight="normal" fill="#525760" text-anchor="start">No label copying  ·  <tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif"><tspan font-style="italic">U</tspan><tspan dy="2" font-size="8" font-style="italic">m</tspan><tspan dy="-2"> = (&#x228E;</tspan><tspan font-style="italic">U</tspan><tspan dy="2" font-size="8" font-style="italic">j</tspan><tspan dy="-2">) &#x228E; </tspan><tspan font-style="italic">U</tspan><tspan dy="2" font-size="8">&#x22A5;</tspan></tspan></text>
+  <path d="M 1240 408 C 1262 408 1252 260 1282 260" fill="none" stroke="#5E9A78" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr_sage)"/>
+  <rect x="1288" y="84" width="312" height="54" rx="11" ry="11" fill="url(#g_stone_card)" stroke="#9D9A93" stroke-width="1.35" stroke-dasharray="5,3"/>
+  <text x="1444" y="107" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.4" font-weight="800" fill="#54524D" text-anchor="middle">Strict Fallback (Unsplit)</text>
+  <text x="1444" y="126" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.1" font-weight="normal" fill="#7A808A" text-anchor="middle">Dense Top-K + Condition-First → Output</text>
+  <rect x="1286" y="176" width="316" height="168" rx="13" ry="13" fill="#FFFFFF" stroke="#5E9A78" stroke-width="1.55" filter="url(#sh_card)"/>
+  <line x1="1298" y1="177.5" x2="1590" y2="177.5" stroke="#FFFFFF" stroke-width="1.0" stroke-linecap="round"/>
+  <text x="1300" y="200" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="800" fill="#2D5F44" text-anchor="start">Anchor-Preserving Pool</text>
+  <rect x="1506" y="184" width="84" height="22" rx="11" ry="11" fill="url(#g_sage_card)" stroke="#5E9A78" stroke-width="1.15"/>
+  <line x1="1517" y1="185.2" x2="1579" y2="185.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1548.0" y="198.78" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="700" fill="#2D5F44" text-anchor="middle">&#x2264; <tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-style="italic">K</tspan> (5)</text>
+  <rect x="1298" y="218" width="53" height="86" rx="8" ry="8" fill="url(#g_sage_well)" stroke="#5E9A78" stroke-width="1.25"/>
+  <g filter="url(#sh_doc)">
+  <path d="M 1310 230 L 1329 230 L 1338 239 L 1338 264 L 1310 264 Z" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="1329,239 1338,239 1338,242.5 1327.5,240.5" fill="#000000" opacity="0.08"/>
+  <polygon points="1329,230 1329,239 1338,239" fill="#FFFFFF" stroke="#5E9A78" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="1316" y="240" width="11" height="3.2" rx="1.5" fill="#5E9A78" opacity="0.55"/>
+  <line x1="1316" y1="248" x2="1331" y2="248" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="1316" y1="254.5" x2="1325" y2="254.5" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(1338,232) scale(0.6)" filter="url(#sh_tiny)">
+  <circle cx="0" cy="0" r="12.5" fill="url(#g_paper)" stroke="#A97B22" stroke-width="1.3"/>
+  <circle cx="0" cy="-6.8" r="2.7" fill="url(#g_gold)" stroke="#A97B22" stroke-width="1.5"/>
+  <line x1="0" y1="-4.0" x2="0" y2="7.5" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="-4.8" y1="-1" x2="4.8" y2="-1" stroke="#A97B22" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M -7.5 2.5 C -7 8.8 7 8.8 7.5 2.5" fill="none" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M -9 4.2 L -7.5 1.8 L -5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 9 4.2 L 7.5 1.8 L 5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="1324.5" y="281" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" font-weight="800" fill="#26292E" text-anchor="middle">[P1]</text>
+  <text x="1324.5" y="295" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.0" font-weight="700" fill="#2D5F44" text-anchor="middle">AFC</text>
+  <rect x="1357" y="218" width="53" height="86" rx="8" ry="8" fill="url(#g_sage_well)" stroke="#5E9A78" stroke-width="1.25"/>
+  <g filter="url(#sh_doc)">
+  <path d="M 1369 230 L 1388 230 L 1397 239 L 1397 264 L 1369 264 Z" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="1388,239 1397,239 1397,242.5 1386.5,240.5" fill="#000000" opacity="0.08"/>
+  <polygon points="1388,230 1388,239 1397,239" fill="#FFFFFF" stroke="#5E9A78" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="1375" y="240" width="11" height="3.2" rx="1.5" fill="#5E9A78" opacity="0.55"/>
+  <line x1="1375" y1="248" x2="1390" y2="248" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="1375" y1="254.5" x2="1384" y2="254.5" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(1397,232) scale(0.6)" filter="url(#sh_tiny)">
+  <circle cx="0" cy="0" r="12.5" fill="url(#g_paper)" stroke="#A97B22" stroke-width="1.3"/>
+  <circle cx="0" cy="-6.8" r="2.7" fill="url(#g_gold)" stroke="#A97B22" stroke-width="1.5"/>
+  <line x1="0" y1="-4.0" x2="0" y2="7.5" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="-4.8" y1="-1" x2="4.8" y2="-1" stroke="#A97B22" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M -7.5 2.5 C -7 8.8 7 8.8 7.5 2.5" fill="none" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M -9 4.2 L -7.5 1.8 L -5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 9 4.2 L 7.5 1.8 L 5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="1383.5" y="281" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" font-weight="800" fill="#26292E" text-anchor="middle">[P9]</text>
+  <text x="1383.5" y="295" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.0" font-weight="700" fill="#2D5F44" text-anchor="middle">CONM</text>
+  <rect x="1416" y="218" width="53" height="86" rx="8" ry="8" fill="url(#g_sage_well)" stroke="#5E9A78" stroke-width="1.25"/>
+  <g filter="url(#sh_doc)">
+  <path d="M 1428 230 L 1447 230 L 1456 239 L 1456 264 L 1428 264 Z" fill="url(#g_paper)" stroke="#5E9A78" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="1447,239 1456,239 1456,242.5 1445.5,240.5" fill="#000000" opacity="0.08"/>
+  <polygon points="1447,230 1447,239 1456,239" fill="#FFFFFF" stroke="#5E9A78" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="1434" y="240" width="11" height="3.2" rx="1.5" fill="#5E9A78" opacity="0.55"/>
+  <line x1="1434" y1="248" x2="1449" y2="248" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="1434" y1="254.5" x2="1443" y2="254.5" stroke="#95C3A8" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(1456,232) scale(0.6)" filter="url(#sh_tiny)">
+  <circle cx="0" cy="0" r="12.5" fill="url(#g_paper)" stroke="#A97B22" stroke-width="1.3"/>
+  <circle cx="0" cy="-6.8" r="2.7" fill="url(#g_gold)" stroke="#A97B22" stroke-width="1.5"/>
+  <line x1="0" y1="-4.0" x2="0" y2="7.5" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="-4.8" y1="-1" x2="4.8" y2="-1" stroke="#A97B22" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M -7.5 2.5 C -7 8.8 7 8.8 7.5 2.5" fill="none" stroke="#A97B22" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M -9 4.2 L -7.5 1.8 L -5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 9 4.2 L 7.5 1.8 L 5 3.6" fill="none" stroke="#A97B22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="1442.5" y="281" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" font-weight="800" fill="#26292E" text-anchor="middle">[P14]</text>
+  <text x="1442.5" y="295" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.0" font-weight="700" fill="#2D5F44" text-anchor="middle">UEFA</text>
+  <rect x="1475" y="218" width="53" height="86" rx="8" ry="8" fill="url(#g_stone_well)" stroke="#9D9A93" stroke-width="1.25"/>
+  <g filter="url(#sh_doc)">
+  <path d="M 1487 230 L 1506 230 L 1515 239 L 1515 264 L 1487 264 Z" fill="url(#g_paper)" stroke="#9D9A93" stroke-width="1.45" stroke-linejoin="round"/>
+  <polygon points="1506,239 1515,239 1515,242.5 1504.5,240.5" fill="#000000" opacity="0.08"/>
+  <polygon points="1506,230 1506,239 1515,239" fill="#FFFFFF" stroke="#9D9A93" stroke-width="1.15" stroke-linejoin="round"/>
+  <rect x="1493" y="240" width="11" height="3.2" rx="1.5" fill="#9D9A93" opacity="0.55"/>
+  <line x1="1493" y1="248" x2="1508" y2="248" stroke="#C2BFB8" stroke-width="2.1" stroke-linecap="round"/>
+  <line x1="1493" y1="254.5" x2="1502" y2="254.5" stroke="#C2BFB8" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <text x="1501.5" y="281" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" font-weight="800" fill="#26292E" text-anchor="middle">[P12]</text>
+  <text x="1501.5" y="295" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.0" font-weight="700" fill="#54524D" text-anchor="middle"><tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-style="italic">U</tspan><tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" dy="2" font-size="7.2">&#x22A5;</tspan></text>
+  <rect x="1534" y="218" width="53" height="86" rx="8" ry="8" fill="url(#g_empty_well)" stroke="#CBD0D8" stroke-width="1.25" stroke-dasharray="4,3"/>
+  <text x="1560.5" y="265" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" font-weight="normal" fill="#7A808A" text-anchor="middle">free</text>
+  <rect x="1298" y="314" width="94" height="20" rx="5" ry="5" fill="url(#g_ochre_card)" stroke="#A97B22" stroke-width="1.15"/>
+  <line x1="1303" y1="315.2" x2="1387" y2="315.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1345.0" y="327.185" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.1" font-weight="700" fill="#855320" text-anchor="middle">⚓ Anchors 1st</text>
+  <rect x="1398" y="314" width="98" height="20" rx="5" ry="5" fill="url(#g_blue_card)" stroke="#6B8BB8" stroke-width="1.15"/>
+  <line x1="1403" y1="315.2" x2="1491" y2="315.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1447.0" y="327.185" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.1" font-weight="700" fill="#3A5A85" text-anchor="middle">Deduped Echo</text>
+  <rect x="1502" y="314" width="88" height="20" rx="5" ry="5" fill="url(#g_coral_card)" stroke="#C46363" stroke-width="1.15"/>
+  <line x1="1507" y1="315.2" x2="1585" y2="315.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1546.0" y="327.185" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.1" font-weight="700" fill="#8C3636" text-anchor="middle">0 Noise Docs</text>
+  <line x1="1444" y1="344" x2="1444" y2="362" stroke="#454B54" stroke-width="2.2" stroke-linecap="round" marker-end="url(#arr_dark)"/>
+  <g transform="translate(1388,388) scale(0.95)" filter="url(#sh_icon)">
+  <line x1="0" y1="-14" x2="0" y2="-21" stroke="#5A616B" stroke-width="2.0" stroke-linecap="round"/>
+  <circle cx="0" cy="-23" r="3.2" fill="url(#g_blue_btn)" stroke="#454B54" stroke-width="1.2"/>
+  <circle cx="-1" cy="-24" r="1.0" fill="#FFFFFF" opacity="0.85"/>
+  <rect x="-22" y="-7" width="5" height="12" rx="2.5" fill="url(#g_blue_btn)" stroke="#454B54" stroke-width="1.2"/>
+  <rect x="17" y="-7" width="5" height="12" rx="2.5" fill="url(#g_blue_btn)" stroke="#454B54" stroke-width="1.2"/>
+  <rect x="-18" y="-15" width="36" height="28" rx="8.5" fill="url(#g_ceramic)" stroke="#4A5058" stroke-width="1.5"/>
+  <path d="M -12 -12.5 L 12 -12.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/>
+  <rect x="-13" y="-9.5" width="26" height="15" rx="5" fill="url(#g_visor)" stroke="#333840" stroke-width="1.2"/>
+  <path d="M -10 -7.5 L -2 -7.5 L -8 2.5 L -11 2.5 Z" fill="#FFFFFF" opacity="0.16"/>
+  <circle cx="-5.5" cy="-2" r="2.9" fill="#7BB5E8"/>
+  <circle cx="-6.3" cy="-2.8" r="1.0" fill="#FFFFFF" opacity="0.9"/>
+  <circle cx="5.5" cy="-2" r="2.9" fill="#7BB5E8"/>
+  <circle cx="4.7" cy="-2.8" r="1.0" fill="#FFFFFF" opacity="0.9"/>
+  <line x1="-4.5" y1="9.2" x2="4.5" y2="9.2" stroke="#7A808A" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+  <text x="1420" y="385" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="800" fill="#3A5A85" text-anchor="start">Single-Pass LLM</text>
+  <text x="1420" y="402" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="600" fill="#525760" text-anchor="start">Pool + Claim-Level Index</text>
+  <line x1="1444" y1="412" x2="1444" y2="438" stroke="#5E9A78" stroke-width="2.3" stroke-linecap="round" marker-end="url(#arr_sage)"/>
+  <rect x="1288" y="444" width="312" height="138" rx="14" ry="14" fill="url(#g_sage_card)" stroke="#5E9A78" stroke-width="1.7" filter="url(#sh_card)"/>
+  <line x1="1302" y1="445.6" x2="1586" y2="445.6" stroke="#FFFFFF" stroke-width="1.1" stroke-linecap="round"/>
+  <path d="M 1595 437 L 1599.42 445.58 L 1608 450 L 1599.42 454.42 L 1595 463 L 1590.58 454.42 L 1582 450 L 1590.58 445.58 Z" fill="url(#g_gold)" stroke="#A97B22" stroke-width="1.2" stroke-linejoin="round" filter="url(#sh_tiny)"/>
+  <circle cx="1593.8" cy="448.8" r="1.8" fill="#FFFFFF" opacity="0.8"/>
+  <text x="1304" y="468" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="800" fill="#2D5F44" text-anchor="start">Grounded Conditional Output</text>
+  <rect x="1300" y="478" width="288" height="92" rx="9" ry="9" fill="url(#g_paper)" stroke="#95C3A8" stroke-width="1.1"/>
+  <text x="1310" y="497" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="800" fill="#26292E" text-anchor="start">AFC:</text>
+  <text x="1402" y="497" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="normal" fill="#525760" text-anchor="start">June 6, 2019</text>
+  <rect x="1544" y="485" width="34" height="16" rx="4" ry="4" fill="url(#g_blue_card)" stroke="#6B8BB8" stroke-width="1.15"/>
+  <line x1="1548" y1="486.2" x2="1574" y2="486.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1561.0" y="496.08" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="8.8" font-weight="700" fill="#3A5A85" text-anchor="middle">[P1]</text>
+  <text x="1310" y="518" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="800" fill="#26292E" text-anchor="start">CONMEBOL:</text>
+  <text x="1402" y="518" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="normal" fill="#525760" text-anchor="start">October 8, 2020</text>
+  <rect x="1544" y="506" width="34" height="16" rx="4" ry="4" fill="url(#g_blue_card)" stroke="#6B8BB8" stroke-width="1.15"/>
+  <line x1="1548" y1="507.2" x2="1574" y2="507.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1561.0" y="517.08" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="8.8" font-weight="700" fill="#3A5A85" text-anchor="middle">[P9]</text>
+  <text x="1310" y="539" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="800" fill="#26292E" text-anchor="start">UEFA:</text>
+  <text x="1402" y="539" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="normal" fill="#525760" text-anchor="start">March 24, 2021</text>
+  <rect x="1544" y="527" width="34" height="16" rx="4" ry="4" fill="url(#g_blue_card)" stroke="#6B8BB8" stroke-width="1.15"/>
+  <line x1="1548" y1="528.2" x2="1574" y2="528.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1561.0" y="538.08" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="8.8" font-weight="700" fill="#3A5A85" text-anchor="middle">[P14]</text>
+  <text x="1310" y="560" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="800" fill="#26292E" text-anchor="start">General (<tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-style="italic">U</tspan><tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" dy="2" font-size="7.8">&#x22A5;</tspan><tspan dy="-2">):</tspan></text>
+  <text x="1402" y="560" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" font-weight="normal" fill="#525760" text-anchor="start">Mid-2019 start</text>
+  <rect x="1544" y="548" width="34" height="16" rx="4" ry="4" fill="url(#g_blue_card)" stroke="#6B8BB8" stroke-width="1.15"/>
+  <line x1="1548" y1="549.2" x2="1574" y2="549.2" stroke="#FFFFFF" stroke-width="0.85" stroke-linecap="round"/>
+  <text x="1561.0" y="559.08" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="8.8" font-weight="700" fill="#3A5A85" text-anchor="middle">[P12]</text>
+  <rect x="164" y="622" width="14" height="14" rx="3.5" ry="3.5" fill="url(#g_blue_card)" stroke="#6B8BB8" stroke-width="1.35" filter="url(#sh_tiny)"/>
+  <text x="184" y="633.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#525760" text-anchor="start">Query / External Evidence</text>
+  <rect x="370" y="622" width="14" height="14" rx="3.5" ry="3.5" fill="url(#g_ochre_card)" stroke="#C68D4E" stroke-width="1.35" filter="url(#sh_tiny)"/>
+  <text x="390" y="633.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#525760" text-anchor="start">Clustering / Abduction / MDL</text>
+  <rect x="608" y="622" width="14" height="14" rx="3.5" ry="3.5" fill="url(#g_sage_card)" stroke="#5E9A78" stroke-width="1.35" filter="url(#sh_tiny)"/>
+  <text x="628" y="633.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#525760" text-anchor="start">Verified / Anchored Output</text>
+  <rect x="830" y="622" width="14" height="14" rx="3.5" ry="3.5" fill="url(#g_coral_card)" stroke="#C46363" stroke-width="1.35" filter="url(#sh_tiny)"/>
+  <text x="850" y="633.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#525760" text-anchor="start">Scope Leak / Conflict</text>
+  <rect x="1022" y="622" width="14" height="14" rx="3.5" ry="3.5" fill="url(#g_stone_card)" stroke="#9D9A93" stroke-width="1.35" filter="url(#sh_tiny)"/>
+  <text x="1042" y="633.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#525760" text-anchor="start">Residual <tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" font-style="italic">U</tspan><tspan font-family="'Cambria Math', 'Times New Roman', Georgia, serif" dy="2" font-size="8">&#x22A5;</tspan><tspan dy="-2"> / Fallback</tspan></text>
+  <line x1="1214" y1="629" x2="1244" y2="629" stroke="#454B54" stroke-width="2.3" stroke-linecap="round" marker-end="url(#arr_dark)"/>
+  <text x="1252" y="633.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#525760" text-anchor="start">Main Flow</text>
+  <line x1="1338" y1="629" x2="1368" y2="629" stroke="#9D9A93" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="4,3" marker-end="url(#arr_stone)"/>
+  <text x="1376" y="633.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#525760" text-anchor="start">Control / Residual</text>
+</svg>

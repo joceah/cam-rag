@@ -1,4 +1,10 @@
-# CAM-RAG V2
+# CAM-RAG
+
+**V3.1 受控结果（2026-12-10）**：[中文报告](docs/core_results/cam_v31_20261210.md)。RAMDocs 冻结50题 A0 严格F1=55.14%、错误采纳32.5%；A1 F1=18.22%，35/50题失败，尚未证明改善覆盖—抑错权衡。FaithEval固定3题 A0=3/3、A1=2/3；七方法历史预测直接复用，没有扩展450题。
+
+**V3.1 入口更新（2026-12-09）**：新版默认 A1 Joint Evidence Arbitration，联合核验全部候选簇、Claim 与原文，允许凭原文补回答案，保留无法消解的矛盾。A0 Flat CAM 保留旧仲裁并直接转发逐 Claim 状态；历史 NoTree 不等于 A0。通用入口 `python -m cam_rag.run --methods cam_rag --cam-config configs/cam_rag.json --cam-variant a1`，可选 `a0` 或 `v2`（完整旧树流程）。新版不调用条件树与 MDL。冻结实验入口 `python -m cam_rag.v31_experiment`，仅运行既有 RAMDocs 50 题与 FaithEval 3 题；结果保存在 `results/cam_v31_dev50_20261209/`。方法依据见 [V3.1 文档](docs/CAM_RAG问题定义与方法定义_V2.3.md)。以下为迁移及 V2 历史说明。
+
+**当前阶段（2026-12-09）：异质证据冲突下的鲁棒 RAG。** 研究依据为 [V2.3 文档](docs/CAM_RAG问题定义与方法定义_V2.3.md)（正文版本 V3.0）。本轮以答案中心证据组织与事实级仲裁为研究方向，完成 RAMDocs 固定 50 题、7 方法迁移诊断和 FaithEval-Inconsistent 3 题协议检查；见 [迁移报告](docs/core_results/ramdocs_transfer_20261209.md)。原 CondAmbigQA / Condition-First 结果 [原位归档](docs/core_results/legacy_condambigqa_condition_first_archive.md)，不再继续运行或优化。条件树和 MDL 暂为后期可选模块，以下 V2 方法及实验说明保留供历史复现。
 
 面向多条件、高噪声知识库的推理时条件化知识组织层。
 

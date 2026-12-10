@@ -7,13 +7,13 @@
 本项目研究 **CAM-RAG（Conflict-Abductive and MDL-Splitting RAG）**：面向**多条件（Multi-Conditional）且高噪声（High-Noise）知识库**的检索增强生成算法，目标面向 **KDD 2027 Cycle 2 Research Track**（可兼容 SIGIR / ACL）。
 
 当前研究依据：
-- `docs/CAM_RAG问题定义与方法定义_V2.2.md`
+- `docs/CAM_RAG问题定义与方法定义_V2.3.md`
 按当前任务需要读取研究计划相关部分，不必每次完整重读。计划中的方法与实验设计仍可讨论修订；新用户决策优先于旧版计划。
 一些中间过程说明文档如果一定需要保存的话，可以放进`docs/temp`目录下
 下面的当前阶段允许你实时更新，但是必须要简洁明了，尽量几句话就概述完，不要长篇大论
 
 ## 当前阶段
-2026-12-08 当前主方法仍为证据驱动的完整 CAM（Claim v2 / 联合归纳 v6 / 生成 v10），保留 MDL、独立 Claim 归属、锚点/residual 证据预算与严格 CF 退化；Oracle 与 NoTree 仅为诊断。固定50题及21题三环境诊断已完成；最新两项消融新增124次最终生成、154040 tokens，结果位于 results/cam_tree_ablations_20261208/，暂不据此修改正式方法。此前排除开发集的1950题七方法全量保留于 results/condambigqa_full_excl_dev50_qwen3_8b_20261204/，完整对照见 docs/core_results/；本次只做离线校验、提交与推送，不再运行实验。
+2026-12-10 CAM-RAG V3.1 已实现 A0 Flat CAM 与 A1 联合证据仲裁，树及 MDL 保留为显式 v2，默认 A1。冻结 RAMDocs 50题及 FaithEval 3题已完成，复用七方法历史预测；报告 docs/core_results/cam_v31_20261210.md，轨迹 results/cam_v31_dev50_20261209/。A0 严格F1=55.14%、错误采纳32.5%；A1 F1=18.22%、35/50失败，未证明改善权衡，结构可靠性与补抽状态一致性未解决。不得据低错误率宣称成功；不扩展剩余450题，不运行归档 CondAmbigQA，不优化条件树。
 
 ## 代码、运行与目录
 

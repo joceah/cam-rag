@@ -10,7 +10,7 @@ from cam_rag.method.claims import grounded_span, split_sentences, valid_claim
 from cam_rag.method.splitting import leaves
 from cam_rag.prompts import build_prompt
 
-NATIVE_TASK_DATASETS = ("conditionalqa", "faitheval")
+NATIVE_TASK_DATASETS = ("conditionalqa", "faitheval", "ramdocs")
 PROMPT_VERSION = PROMPT_VERSIONS["generation"]
 CITATION_POLICY = "grounded-claim-path-index-selected-passage-aliases-v2"
 

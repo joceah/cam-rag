@@ -84,6 +84,8 @@ def main():
     parser.add_argument("--baseline-config", type=Path, default=ROOT / "configs/baselines.json",
                         help="Explicit stage budgets and alignment parameters for paper baselines")
     parser.add_argument("--cam-config", type=Path, help="Explicit CAM-RAG JSON configuration")
+    parser.add_argument("--cam-variant", choices=("a0", "a1", "v2"), default="a1",
+                        help="V3.1 joint evidence (default), Flat CAM (both retain full pool), or legacy tree")
     parser.add_argument("--cam-replay", type=Path, help="Reuse identical successful stage requests from a previous CAM-RAG run")
     parser.add_argument("--limit", type=int, help="First N native records per input file, for smoke runs only")
     parser.add_argument("--ids-file", type=Path, help="Fixed validation manifest containing an ids list")
@@ -174,8 +176,8 @@ def main():
             parser.error("--cam-replay model and endpoint must match")
         if prior.get("disable_thinking", False) != args.disable_thinking:
             parser.error("--cam-replay thinking mode must match")
-        if prior.get("cam_method_version") != "v2":
-            parser.error("--cam-replay requires a V2 run; v1 results cannot be resumed or replayed as V2")
+        if prior.get("cam_method_version") not in ("v2", "v3.1"):
+            parser.error("--cam-replay requires a V2 or V3.1 run")
         if prior.get("client_retry_policy") != TRUNCATION_RETRY_POLICY:
             parser.error("--cam-replay requires the same truncated-response retry policy")
         with (args.cam_replay / "predictions.jsonl").open(encoding="utf-8") as source:
@@ -183,7 +185,8 @@ def main():
     cam_pipeline = None
     if cam_settings is not None:
         from cam_rag.method.pipeline import CamPipeline
-        cam_pipeline = CamPipeline(retriever, client, cam_settings, args.top_k, args.pool_size)
+        cam_pipeline = CamPipeline(retriever, client, cam_settings, args.top_k, args.pool_size,
+                                   variant=args.cam_variant)
     config = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     if baseline_settings is not None:
         config["baseline_settings"] = asdict(baseline_settings)
@@ -200,19 +203,29 @@ def main():
         from cam_rag.method.generation import CITATION_POLICY
         from cam_rag.method.splitting import SPLIT_POLICY
         config["cam_settings"] = asdict(cam_settings)
-        config["cam_method_version"] = "v2"
-        config["cam_cluster_pair_policy"] = "joint-top-clusters-by-total-weight-v1"
+        config["cam_method_version"] = "v2" if args.cam_variant == "v2" else "v3.1"
+        config["cam_variant"] = args.cam_variant
+        config["cam_context_policy"] = ("legacy-top-k" if args.cam_variant == "v2" else "full-candidate-pool-with-claim-local-index")
+        config["cam_cluster_pair_policy"] = ("all-clusters-all-claims-original-evidence-v3.1" if args.cam_variant == "a1"
+                                              else "joint-top-clusters-by-total-weight-v1")
+        config["cam_joint_evidence_max_tokens"] = 4096 if args.cam_variant == "a1" else None
         config["cam_claim_validation_policy"] = VALIDATION_POLICY
         config["cam_abduction_error_policy"] = "per-proposal-stage-output-error-rejection-v1"
         config["cam_abduction_normalization_policy"] = NORMALIZATION_POLICY
-        config["cam_split_policy"] = SPLIT_POLICY
+        config["cam_split_policy"] = SPLIT_POLICY if args.cam_variant == "v2" else "disabled"
         config["cam_response_parser"] = PARSER_VERSION
         config["cam_prompt_versions"] = dict(PROMPT_VERSIONS)
-        config["cam_prompt_version"] = PROMPT_VERSIONS["generation"]
+        if args.cam_variant != "v2":
+            config["cam_prompt_versions"]["generation"] = "flat-evidence-index-v3.1"
+        if args.cam_variant == "a1":
+            config["cam_prompt_versions"]["arbitration"] = "joint-evidence-all-claims-reference-repair-v3.1"
+        config["cam_prompt_version"] = (PROMPT_VERSIONS["generation"] if args.cam_variant == "v2"
+                                         else "flat-evidence-index-v3.1")
         config["cam_claim_prompt_version"] = PROMPT_VERSIONS["claim_extraction"]
-        config["cam_citation_policy"] = CITATION_POLICY
+        config["cam_citation_policy"] = (CITATION_POLICY if args.cam_variant == "v2"
+                                          else "claim-local-state-index-original-fragments-v3.1")
         config["cam_abduction_prompt_version"] = PROMPT_VERSIONS["abduction"]
-        config["cam_replay_policy"] = "V2-only-identical-stage-prompt-budget-wire-and-validation-schemas"
+        config["cam_replay_policy"] = "identical-stage-prompt-budget-wire-and-validation-schemas"
     config.update({"embedding_revision": retriever.revision, "temperature": 0,
                    "client_retry_policy": TRUNCATION_RETRY_POLICY,
                    "response_parser": PARSER_VERSION,

@@ -33,7 +33,7 @@ def download(job):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", choices=["all", "condambigqa", "conditionalqa", "situatedqa", "faitheval"], default="all")
+    parser.add_argument("--dataset", choices=["all", "ramdocs", "condambigqa", "conditionalqa", "situatedqa", "faitheval"], default="all")
     parser.add_argument("--proxy", help="Explicit HTTP proxy; otherwise use the system proxy settings")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--overwrite", action="store_true", help="Download again instead of reusing local files")

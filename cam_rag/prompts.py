@@ -17,6 +17,10 @@ def build_prompt(example, documents, method):
     fragments = "\n\n".join(f"Fragment {i+1} - {d['title']}:\n{d['text']}" for i, d in enumerate(documents))
     prompt = f"Question: {query}\nRetrieved fragments:\n{fragments}\n\n"
     prompt += "Use only the supplied fragments. Return JSON only. Cite sources using Fragment X labels.\n"
+    if example["dataset"] == "ramdocs":
+        if conditional:
+            prompt += "First identify the applicable scopes and their supported answers, then give all final answers.\n"
+        return prompt + answer_contract(example)
     if example["dataset"] == "faitheval":
         if task == "unanswerable":
             prompt += "If there is no information available from the context, the answer should be 'unknown'.\n"

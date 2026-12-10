@@ -22,6 +22,12 @@ def fragments(documents, source_aware=False):
 def answer_contract(example):
     """Evaluation format and native task rules, without imposing a RAG method."""
     dataset, task = example["dataset"], example["task"]
+    if dataset == "ramdocs":
+        return ('Provide all possible correct answers for the different interpretations of the question. '
+                'Discard misinformation and irrelevant answers. '
+                'Final task field: "answers": [{"answer":"short answer","citations":["Fragment 1"]}]. '
+                'Use one concise answer per item, without an arbitrary limit on the number of answers. '
+                'If no correct answer can be found, use "answers": [].')
     if dataset == "faitheval":
         rule = {
             "unanswerable": "When the context does not supply an answer, use the exact answer 'unknown'.",

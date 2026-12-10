@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 .env
 .env.*
+/api-key.txt
 !.env.example
 /data/*
 !/data/stats.json

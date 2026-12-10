@@ -128,5 +128,15 @@
     "reference_branches": 6009,
     "unresolved_citations": 0,
     "unanswerable": 0
+  },
+  "ramdocs/test.jsonl": {
+    "records": 500,
+    "withheld": 0,
+    "missing_evidence": 0,
+    "empty_context": 0,
+    "evidence_blocks": 2766,
+    "reference_branches": 1100,
+    "unresolved_citations": 0,
+    "unanswerable": 0
   }
 }

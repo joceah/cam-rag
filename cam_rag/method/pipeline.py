@@ -1,4 +1,4 @@
-"""CAM-RAG V2 orchestration with grounded claims, cluster abduction and MDL traces."""
+"""CAM-RAG V3.1 flat arbitration with the complete legacy V2 tree path retained."""
 
 import json
 import threading
@@ -24,9 +24,12 @@ from cam_rag.structured import first_json_object, parse_structured
 
 
 class CamPipeline:
-    def __init__(self, retriever, client, config, top_k, pool_size):
+    def __init__(self, retriever, client, config, top_k, pool_size, variant="a1"):
         self.retriever, self.client, self.config = retriever, client, config
         self.top_k, self.pool_size = top_k, pool_size
+        if variant not in ("v2", "a0", "a1"):
+            raise ValueError("Unknown CAM variant")
+        self.variant = variant
         self.local_inference_lock = threading.Lock()
 
     def encode_texts(self, texts):
@@ -34,8 +37,8 @@ class CamPipeline:
             return self.retriever.encode_texts(texts)
 
     def run(self, example, replay=None):
-        if replay is not None and replay.get("method_version") != "v2":
-            raise ValueError("CAM-RAG V2 replay requires a V2 trace")
+        if replay is not None and replay.get("method_version") not in ("v2", "v3.1"):
+            raise ValueError("CAM-RAG replay requires a V2 or V3.1 trace")
         if replay is not None and replay.get("client_retry_policy") != TRUNCATION_RETRY_POLICY:
             raise ValueError("Replay requires the same truncated-response retry policy")
         started = time.perf_counter()
@@ -124,7 +127,7 @@ class CamPipeline:
                          abduction_skipped=len(clusters) <= 1, rejected_attributions=[])
             attributions = []
             trace["attributions"] = attributions
-            if len(selected_clusters) > 1:
+            if len(selected_clusters) > 1 and self.variant != "a1":
                 prompt = joint_abduction_prompt(example["query"], selected_clusters, claims)
                 wire_schema = joint_abduction_schema(selected_clusters, claims)
                 for attempt in range(2):
@@ -153,47 +156,60 @@ class CamPipeline:
             trace["unresolved_noise"] = [item["cluster_pair"] for item in attributions
                                          if item["is_conflict"] and item["relation"] == "Noise"
                                          and all(p in active for p in item["pair"])]
-            proposals = conditional_proposals(attributions, active, self.encode_texts, claims)
-            # Restore the original sentence representation; membership stays Claim-local and exclusive.
-            claim_vectors = self.encode_texts([c["support_span"] for c in claims]) if proposals else None
-            trace["conditional_proposal_count"] = len(proposals)
-            tree = build_tree(active, proposals, claim_vectors, weights, labels, self.config, claims)
-            trace["tree"] = tree
-            nodes, trace["routing"] = route(tree, example, self.encode_texts)
-            tree_leaves = leaves(tree)
-            degenerate = len(tree_leaves) == 1
-            trace.update(generation_mode="single_call", tree_leaf_count=len(tree_leaves),
-                         strict_degeneration=degenerate, arbitration_applied_to_generation=not degenerate)
-            if degenerate:
-                # Strict degeneration restores the exact dense Top-K and standard CF request.
-                selected = documents[:self.top_k]
-                trace["branches"] = [{"node_id": "root", "conditions": [],
-                                      "evidence_ids": [d["id"] for d in selected]}]
+            proposals = []
+            claim_vectors = None
+            if self.variant != "v2":
+                from cam_rag.method.joint_evidence import run_flat
+                # Flat variants retain the full candidate pool for Claim-local arbitration.
+                selected = documents
+                response = run_flat(example, selected, claims, sentence_tables, active, trace, request,
+                                    self.variant, self.config.generation_max_tokens)
+                prediction, _ = parse_structured(response["text"], selected, example["dataset"], "flat",
+                                                 response["finish_reason"])
+                if prediction["parse_error"]:
+                    raise StageOutputError("Flat generation: " + prediction["parse_error"])
             else:
-                trace["evidence_selection"] = {}
-                selected, trace["branches"] = select_evidence(
-                    nodes, claims, documents, self.top_k, residual_nodes(tree), trace["evidence_selection"])
-            selected_labels = {doc["id"]: f"Fragment {i+1}" for i, doc in enumerate(selected)}
-            generation_conflicts = [
-                {"cluster_pair": item["cluster_pair"], "answers": [claims[p]["answer"] for p in item["pair"]],
-                 "passages": [selected_labels[claims[p]["source_id"]] for p in item["pair"]]}
-                for item in attributions if item["cluster_pair"] in trace["unresolved_noise"]
-                and all(claims[p]["source_id"] in selected_labels for p in item["pair"])]
-            trace.update(generation_contract="condition_first" if degenerate else
-                         "task_native" if example["dataset"] in NATIVE_TASK_DATASETS else "condition_first",
-                         unresolved_noise_forwarded=bool(generation_conflicts) and not degenerate)
-            prompt = tree_prompt(example, selected, trace["branches"], generation_conflicts,
-                                 trace.get("evidence_selection", {}).get("residual_claims", []))
-            _, response = request("tree_generation", prompt, self.config.generation_max_tokens)
-            # The unsplit parser follows CF too; split native tasks keep their task adapter.
-            parser_method = ("condition_first" if degenerate else
-                             "flat" if example["dataset"] in NATIVE_TASK_DATASETS else "cam_rag")
-            trace["citation_aliases"] = {} if degenerate else {
-                label: f"Fragment {i+1}" for i in range(len(selected)) for label in (f"P{i+1}", f"[P{i+1}]")}
-            prediction, _ = parse_structured(response["text"], selected, example["dataset"],
-                                             parser_method, response["finish_reason"], trace["citation_aliases"])
-            if prediction["parse_error"]:
-                raise StageOutputError("Tree generation: " + prediction["parse_error"])
+                proposals = conditional_proposals(attributions, active, self.encode_texts, claims)
+                # Restore the original sentence representation; membership stays Claim-local and exclusive.
+                claim_vectors = self.encode_texts([c["support_span"] for c in claims]) if proposals else None
+                trace["conditional_proposal_count"] = len(proposals)
+                tree = build_tree(active, proposals, claim_vectors, weights, labels, self.config, claims)
+                trace["tree"] = tree
+                nodes, trace["routing"] = route(tree, example, self.encode_texts)
+                tree_leaves = leaves(tree)
+                degenerate = len(tree_leaves) == 1
+                trace.update(generation_mode="single_call", tree_leaf_count=len(tree_leaves),
+                             strict_degeneration=degenerate, arbitration_applied_to_generation=not degenerate)
+                if degenerate:
+                    # Strict degeneration restores the exact dense Top-K and standard CF request.
+                    selected = documents[:self.top_k]
+                    trace["branches"] = [{"node_id": "root", "conditions": [],
+                                          "evidence_ids": [d["id"] for d in selected]}]
+                else:
+                    trace["evidence_selection"] = {}
+                    selected, trace["branches"] = select_evidence(
+                        nodes, claims, documents, self.top_k, residual_nodes(tree), trace["evidence_selection"])
+                selected_labels = {doc["id"]: f"Fragment {i+1}" for i, doc in enumerate(selected)}
+                generation_conflicts = [
+                    {"cluster_pair": item["cluster_pair"], "answers": [claims[p]["answer"] for p in item["pair"]],
+                     "passages": [selected_labels[claims[p]["source_id"]] for p in item["pair"]]}
+                    for item in attributions if item["cluster_pair"] in trace["unresolved_noise"]
+                    and all(claims[p]["source_id"] in selected_labels for p in item["pair"])]
+                trace.update(generation_contract="condition_first" if degenerate else
+                             "task_native" if example["dataset"] in NATIVE_TASK_DATASETS else "condition_first",
+                             unresolved_noise_forwarded=bool(generation_conflicts) and not degenerate)
+                prompt = tree_prompt(example, selected, trace["branches"], generation_conflicts,
+                                     trace.get("evidence_selection", {}).get("residual_claims", []))
+                _, response = request("tree_generation", prompt, self.config.generation_max_tokens)
+                # The unsplit parser follows CF too; split native tasks keep their task adapter.
+                parser_method = ("condition_first" if degenerate else
+                                 "flat" if example["dataset"] in NATIVE_TASK_DATASETS else "cam_rag")
+                trace["citation_aliases"] = {} if degenerate else {
+                    label: f"Fragment {i+1}" for i in range(len(selected)) for label in (f"P{i+1}", f"[P{i+1}]")}
+                prediction, _ = parse_structured(response["text"], selected, example["dataset"],
+                                                 parser_method, response["finish_reason"], trace["citation_aliases"])
+                if prediction["parse_error"]:
+                    raise StageOutputError("Tree generation: " + prediction["parse_error"])
             trace["status"] = "complete"
         except StageOutputError as error:
             trace.update(status="model_output_error", error=str(error))

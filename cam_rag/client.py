@@ -38,7 +38,7 @@ def read_completion_stream(response):
 
 class ChatClient:
     def __init__(self, base_url, model, api_key=None, timeout=120, proxy=None, connection_retries=0, connect_timeout=10,
-                 disable_thinking=False):
+                 disable_thinking=False, request_options=None):
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self.api_key = api_key
@@ -47,6 +47,7 @@ class ChatClient:
         self.connect_timeout = connect_timeout
         self.proxy = proxy
         self.disable_thinking = disable_thinking
+        self.request_options = request_options or {}
         self.sessions = threading.local()
 
     def generate(self, prompt, max_tokens=1024, json_schema=None):
@@ -57,6 +58,7 @@ class ChatClient:
             "stream_options": {"include_usage": True}}
         if self.disable_thinking:
             body["chat_template_kwargs"] = {"enable_thinking": False}
+        body.update(self.request_options)
         if json_schema is not None:
             body["response_format"] = {"type": "json_schema", "json_schema": {
                 "name": "cam_rag_output", "strict": True, "schema": json_schema}}
@@ -80,8 +82,11 @@ class ChatClient:
                                                          timeout=(self.connect_timeout, self.timeout), stream=True)
                     try:
                         if response.status_code >= 400:
-                            raise RuntimeError(f"Model service returned HTTP {response.status_code} on generation attempt "
-                                               f"{truncation_attempt+1}: {response.text.strip()[:2000]}")
+                            error = RuntimeError(f"Model service returned HTTP {response.status_code} on generation attempt "
+                                                 f"{truncation_attempt+1}: {response.text.strip()[:2000]}")
+                            error.completed_attempts = list(attempts)
+                            error.request_count = len(attempts) + 1
+                            raise error
                         result = read_completion_stream(response)
                     finally:
                         response.close()

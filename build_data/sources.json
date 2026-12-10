@@ -1,4 +1,10 @@
 {
+  "ramdocs": {
+    "repository": "https://github.com/HanNight/RAMDocs",
+    "revision": "d44454c9ebb0bf513d8236a03decc9fb58704cad",
+    "base_url": "https://raw.githubusercontent.com/HanNight/RAMDocs/{revision}/",
+    "files": ["RAMDocs_test.jsonl", "run_madam_rag.py", "README.md", "LICENSE"]
+  },
   "condambigqa": {
     "repository": "https://huggingface.co/datasets/Apocalypse-AGI-DAO/CondAmbigQA-2K",
     "revision": "ed30cce11371847cf0d0da355278d1d22253fdef",
